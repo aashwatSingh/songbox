@@ -119,20 +119,19 @@ describe("runMissingPipelineStages against a 409 from a concurrent run", () => {
     generatePackage.mockRejectedValueOnce(ALREADY_RUNNING).mockRejectedValueOnce(realFailure);
     listTracks.mockResolvedValueOnce([t]);
 
-    const promise = runMissingPipelineStages(t, () => {});
+    // Expect the failure before moving the clock, so it is never an unhandled rejection.
+    const failure = expect(runMissingPipelineStages(t, () => {})).rejects.toBe(realFailure);
     await vi.advanceTimersByTimeAsync(4000);
-
-    await expect(promise).rejects.toBe(realFailure);
+    await failure;
   });
 
   test("throws if the track disappears while waiting", async () => {
     separateTrack.mockRejectedValueOnce(ALREADY_RUNNING);
     listTracks.mockResolvedValueOnce([]); // track_id no longer present
 
-    const promise = runMissingPipelineStages(track(), () => {});
+    const failure = expect(runMissingPipelineStages(track(), () => {})).rejects.toThrow(/disappeared/);
     await vi.advanceTimersByTimeAsync(4000);
-
-    await expect(promise).rejects.toThrow(/disappeared/);
+    await failure;
   });
 });
 

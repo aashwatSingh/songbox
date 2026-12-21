@@ -63,7 +63,7 @@ jobs:
         run: |
           docker run -d --name minio -p 9000:9000 -p 9001:9001 \
             -e MINIO_ROOT_USER=songbox -e MINIO_ROOT_PASSWORD=songbox-dev-only \
-            minio/minio server /data --console-address ":9001"
+            quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data --console-address ":9001"
           for i in $(seq 1 20); do
             curl -sf http://localhost:9000/minio/health/live && break
             sleep 1
