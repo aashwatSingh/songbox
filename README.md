@@ -29,7 +29,7 @@ Next.js (App Router)  ──────────  FastAPI API
                                 Object storage (MinIO / S3-compatible)
                                        │
                                 GPU pipeline, swappable backend
-                                  local (dev) ──or── Modal (cloud, sandboxed, no egress)
+                                  local (dev) ──or── Modal (cloud, sandboxed)
                                   Demucs → Whisper+wav2vec2 → CREPE → package
                                        │
                                 Postgres (RLS-enforced multi-tenancy) + Redis (rate limiting)
@@ -43,8 +43,9 @@ Next.js (App Router)  ──────────  FastAPI API
   cookies (not JWT — see [`docs/adr/0002-authentication-model.md`](docs/adr/0002-authentication-model.md)
   for why), per-request session revocation on logout.
 - **Swappable GPU backend**: the same pipeline code runs against a local CUDA GPU in dev or a
-  sandboxed Modal deployment in "production" mode, with the no-network-egress sandbox guarantee
-  validated against the real cloud deployment, not just asserted (see
+  sandboxed Modal deployment in "production" mode. Three of the four cloud steps run with network
+  access blocked, tested against the real deployment. Source separation can't, because Modal needs
+  the network to return its large output (see
   [`docs/adr/0001-gpu-backend-abstraction.md`](docs/adr/0001-gpu-backend-abstraction.md)).
 - **No `yt-dlp`, no "paste a link"**: every track enters the system through an explicit upload +
   attestation, never a remote-fetch-from-a-third-party-platform path. This is a hard project
@@ -74,9 +75,7 @@ billable calls to the live Modal deployment to verify the no-egress sandbox agai
 infrastructure, not just local reasoning). `ruff` and `mypy --strict` clean throughout.
 
 Full build history — every milestone's design spec, implementation plan, and status — lives in
-[`docs/`](docs), including two whole-branch reviews (dispatched on the most capable available
-model) that each independently found and fixed real security-relevant issues invisible to any
-single change's own review.
+[`docs/`](docs), including two full reviews that each found and fixed security issues.
 
 **Known, honestly-tracked gaps** (see [`docs/STATUS.md`](docs/STATUS.md) for the full list):
 alignment accuracy is measured at 68.2ms median, missing the ±50ms target; live mic-bleed survival
