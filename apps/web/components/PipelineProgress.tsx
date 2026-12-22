@@ -54,10 +54,8 @@ export function PipelineProgress({
   if (trackDurationSeconds === null || stages.length === 0) {
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-sm">
-          {currentStage ? PIPELINE_STAGE_LABELS[currentStage] : "Starting…"}
-        </p>
-        <p className="text-xs text-muted">Elapsed {formatElapsed(elapsedSeconds)}</p>
+        <p>{currentStage ? PIPELINE_STAGE_LABELS[currentStage] : "Starting…"}</p>
+        <p className="num text-muted">{formatElapsed(elapsedSeconds)}</p>
       </div>
     );
   }
@@ -82,30 +80,27 @@ export function PipelineProgress({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-4">
-        <p className="text-sm">
+        <p>
           {currentStage ? PIPELINE_STAGE_LABELS[currentStage] : "Starting…"}
-          <span className="ml-2 text-xs text-muted">
+          <span className="num ml-3 text-muted">
             step {currentIndex + 1} of {stages.length}
           </span>
         </p>
-        <p className="text-xs text-muted tabular-nums">
+        <p className="num text-muted">
           {formatElapsed(elapsedSeconds)}
           {overrun ? " · still working" : ` · ~${formatEstimate(remaining)} left`}
         </p>
       </div>
 
       <div
-        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-hover"
+        className="meter"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(fraction * 100)}
         aria-label="Karaoke generation progress"
       >
-        <div
-          className="h-full rounded-full bg-accent transition-[width] duration-300 ease-linear"
-          style={{ width: `${fraction * 100}%` }}
-        />
+        <div style={{ width: `${fraction * 100}%` }} />
       </div>
 
       {overrun ? (
@@ -113,12 +108,12 @@ export function PipelineProgress({
         // hang -- which is exactly how a healthy six-minute run looked when the estimate was
         // calibrated to the wrong model. Say what is actually true: the job is still running,
         // nothing is stuck, and the estimate was the thing that was wrong.
-        <p className="text-xs text-muted">
+        <p className="small">
           Past the {formatEstimate(totalEstimate)} estimate, but still running &mdash; the job has
           not stalled. Long tracks and the larger transcription model can take several minutes.
         </p>
       ) : (
-        <p className="text-xs text-muted">
+        <p className="small">
           Estimated {formatEstimate(totalEstimate)} total. First run on a new machine takes up to
           ~{Math.round(COLD_START_EXTRA_SECONDS)}s longer while model weights download.
         </p>

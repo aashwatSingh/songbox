@@ -21,6 +21,7 @@ import {
 } from "@/lib/player";
 import { pendingStages, runMissingPipelineStages, type PipelineStage } from "@/lib/pipeline";
 import { estimateTotalSeconds, formatEstimate } from "@/lib/estimates";
+import { AppNav } from "@/components/Nav";
 import { PipelineProgress } from "@/components/PipelineProgress";
 import { activeLineIndex, groupWordsIntoLines } from "@/lib/lyrics";
 import {
@@ -30,14 +31,6 @@ import {
   requestMicStream,
   measureBleedFloor,
 } from "@/lib/micScoring";
-
-function BackArrowIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
-      <path d="M19 12H5M11 18l-6-6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 function PlayFilledIcon() {
   return (
@@ -646,35 +639,21 @@ export default function PlayerPage(props: PageProps<"/tracks/[id]/play">) {
   const headerTitle = trackMeta?.title ?? `Track ${id}`;
   const headerArtist = trackMeta?.artist;
 
-  if (error) {
+  if (error || notReady) {
     return (
-      <div className="min-h-screen">
-        <header className="flex items-center gap-3 px-8 py-5 border-b border-surface-border">
-          <Link href="/tracks" className="text-accent hover:text-accent-hover">
-            <BackArrowIcon />
-          </Link>
-          <h1 className="text-lg font-bold">{headerTitle}</h1>
-        </header>
-        <main className="max-w-3xl mx-auto px-8 py-10">
-          <p className="text-red-400">{error}</p>
-        </main>
-      </div>
-    );
-  }
-
-  if (notReady) {
-    return (
-      <div className="min-h-screen">
-        <header className="flex items-center gap-3 px-8 py-5 border-b border-surface-border">
-          <Link href="/tracks" className="text-accent hover:text-accent-hover">
-            <BackArrowIcon />
-          </Link>
-          <h1 className="text-lg font-bold">{headerTitle}</h1>
-        </header>
-        <main className="max-w-3xl mx-auto px-8 py-10">
-          <p className="mb-4 text-muted">No karaoke package exists for this track yet.</p>
-          {generating ? (
-            <div className="max-w-md">
+      <>
+        <AppNav />
+        <main id="main">
+          <div className="intro">
+            <p className="byline mb-3">{headerArtist ?? "Unknown artist"}</p>
+            <h1 className="mb-8">{headerTitle}</h1>
+          </div>
+          {error ? (
+            <p role="alert" className="alert">
+              {error}
+            </p>
+          ) : generating ? (
+            <div className="panel">
               <PipelineProgress
                 stages={generatingStages}
                 currentStage={generatingStage}
@@ -684,28 +663,24 @@ export default function PlayerPage(props: PageProps<"/tracks/[id]/play">) {
             </div>
           ) : (
             <>
-              <button
-                onClick={handleGenerate}
-                className="rounded bg-accent px-4 py-2 text-white text-sm font-semibold hover:bg-accent-hover transition-colors"
-              >
-                Generate karaoke package
+              <p className="lede mb-7">This track hasn&rsquo;t been turned into karaoke yet.</p>
+              <button onClick={handleGenerate} className="btn btn-primary">
+                Make the karaoke track
               </button>
               {upfrontEstimate !== null && (
-                <p className="mt-2 text-xs text-muted">
-                  Estimated {formatEstimate(upfrontEstimate)} on this machine.
-                </p>
+                <p className="small mt-3">Takes {formatEstimate(upfrontEstimate)}.</p>
               )}
             </>
           )}
         </main>
-      </div>
+      </>
     );
   }
 
   if (pkg === null) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
+      <main id="main">
+        <p className="byline">Loading…</p>
       </main>
     );
   }
@@ -714,6 +689,7 @@ export default function PlayerPage(props: PageProps<"/tracks/[id]/play">) {
   // lyricLines / activeWordId / currentLineIndex are computed above (before the early return),
   // since the auto-scroll effect that depends on them is a hook and must run unconditionally.
   const playheadX = (currentTimeMs / durationMs) * 400;
+  const liveY = 60 - ((liveHz ?? 0) / maxPitchHz) * 55;
 
   // currentLineIndex is -1 in exactly one case: before the FIRST word has started (see
   // findActiveWordIndex -- once any word has begun, the active index only ever moves forward, so
@@ -724,273 +700,264 @@ export default function PlayerPage(props: PageProps<"/tracks/[id]/play">) {
   const showSingingCountdown =
     currentLineIndex === -1 && lyricLines.length > 0 && secondsUntilSinging > 0;
 
-  return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between px-8 py-5 border-b border-surface-border">
-        <div className="flex items-center gap-3">
-          <Link href="/tracks" className="text-accent hover:text-accent-hover">
-            <BackArrowIcon />
-          </Link>
-          <h1 className="text-lg font-bold">{headerTitle}</h1>
-        </div>
-        {headerArtist && <span className="text-sm text-muted">{headerArtist}</span>}
-      </header>
+  const controlsLocked =
+    loadingAudio || micState === "requesting" || micState === "calibrating";
 
-      <main className="max-w-3xl mx-auto px-8 py-10">
+  return (
+    <>
+      <AppNav />
+      <main id="main">
+        <div className="intro">
+          <p className="byline mb-3">{headerArtist ?? "Unknown artist"}</p>
+          <h1>{headerTitle}</h1>
+        </div>
+
         {lyricsWithheld && (
-          <p className="mb-4 rounded border border-surface-border bg-surface p-3 text-sm text-muted">
-            Lyric display isn&apos;t permitted for this track &mdash; playing without lyrics.
+          <p className="note mt-6">
+            Lyrics can&rsquo;t be shown for this track, so it plays without them.
           </p>
         )}
 
-        <div className="rounded-lg border border-surface-border bg-surface p-5">
-          <svg viewBox="0 0 400 60" className="w-full h-[70px] block">
-            <polyline points={pitchPoints} fill="none" stroke="#e2431f" strokeWidth={2} />
+        {lyricLines.length > 0 && (
+          // Fixed-height, its own scroll -- the box scrolls, never the page.
+          <div className="relative mt-6">
+            {showSingingCountdown && (
+              // Stands in for the lyrics until the first word actually starts -- currentLineIndex only
+              // ever reads -1 in this one window (see its comment above), so this can never
+              // reappear mid-song during an instrumental break.
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <p className="byline mb-2">Singing starts in</p>
+                <p className="font-serif text-8xl font-light tabular-nums">
+                  {Math.ceil(secondsUntilSinging)}
+                </p>
+              </div>
+            )}
+            <div
+              ref={lyricsContainerRef}
+              className={showSingingCountdown ? "lyrics is-waiting" : "lyrics"}
+              tabIndex={0}
+              role="region"
+              aria-label="Lyrics"
+            >
+              {lyricLines.map((line, lineIdx) => {
+                const distance =
+                  currentLineIndex < 0 ? null : Math.abs(lineIdx - currentLineIndex);
+                return (
+                  <p
+                    key={line.startMs}
+                    ref={(el) => {
+                      lyricLineRefs.current[lineIdx] = el;
+                    }}
+                    className={`lyric-line ${
+                      distance === 0 ? "is-active" : distance === 1 ? "is-near" : ""
+                    }`}
+                  >
+                    {line.words.map((word) => (
+                      <span
+                        key={word.idx}
+                        className={word.idx === activeWordId ? "lyric-word is-now" : "lyric-word"}
+                      >
+                        {word.text ?? "•"}
+                      </span>
+                    ))}
+                  </p>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <section aria-label="Playback" className="panel playback">
+          <svg viewBox="0 0 400 60" className="block h-16 w-full" preserveAspectRatio="none" aria-hidden="true">
+            <polyline
+              points={pitchPoints}
+              fill="none"
+              stroke="var(--a)"
+              strokeWidth={1.6}
+              vectorEffect="non-scaling-stroke"
+            />
             {activeFrameIndex >= 0 && (
               <line
                 x1={playheadX}
                 y1={0}
                 x2={playheadX}
                 y2={60}
-                stroke="#f3efe7"
-                strokeWidth={1.5}
-                opacity={0.6}
+                stroke="var(--ink)"
+                strokeWidth={1}
+                vectorEffect="non-scaling-stroke"
               />
             )}
             {micState === "active" && liveHz !== null && (
-              <circle cx={playheadX} cy={60 - (liveHz / maxPitchHz) * 55} r={4} fill="#f2582f" />
+              // A zero-length line with a round cap stays a circle however the graph is stretched.
+              <line
+                x1={playheadX}
+                y1={liveY}
+                x2={playheadX}
+                y2={liveY}
+                stroke="var(--b)"
+                strokeWidth={11}
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
             )}
           </svg>
-        </div>
-
-        <div className="mt-4 flex items-center gap-3">
-          <button
-            onClick={handlePlayPause}
-            disabled={loadingAudio || micState === "requesting" || micState === "calibrating"}
-            className="flex items-center justify-center rounded bg-accent p-3 text-white disabled:opacity-50 hover:bg-accent-hover transition-colors"
-          >
-            {loadingAudio ? (
-              <span className="text-xs px-1">...</span>
-            ) : isPlaying ? (
-              <PauseIcon />
-            ) : (
-              <PlayFilledIcon />
-            )}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={effectiveDurationSeconds || 1}
-            step={0.1}
-            value={currentTimeMs / 1000}
-            onChange={handleSeek}
-            disabled={loadingAudio || micState === "requesting" || micState === "calibrating"}
-            className="flex-1 accent-[#e2431f]"
-          />
-          <span className="text-sm text-muted tabular-nums">
-            {formatTime(currentTimeMs / 1000)} / {formatTime(effectiveDurationSeconds)}
-          </span>
-        </div>
-
-        <div className="mt-6">
-          {lyricLines.length > 0 && (
-            // Fixed-height, its own scroll -- the box scrolls, never the page. py-48 padding on
-            // the inner column is exactly half the box's h-96 (384px) height, so the FIRST and
-            // LAST lines can still be scrolled to dead center like every line in between; without
-            // it they would hit the box edge instead of reaching the middle.
-            <div
-              ref={lyricsContainerRef}
-              className="relative mb-6 h-96 overflow-y-auto rounded-lg border border-surface-border bg-surface"
-            >
-              {showSingingCountdown && (
-                // Covers the box until the first word actually starts -- currentLineIndex only
-                // ever reads -1 in this one window (see its comment above), so this can never
-                // reappear mid-song during an instrumental break.
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface/95">
-                  {secondsUntilSinging > 3 ? (
-                    <>
-                      <p className="text-sm font-semibold uppercase tracking-wide text-muted">
-                        Get ready
-                      </p>
-                      <p className="text-3xl font-extrabold text-foreground tabular-nums">
-                        Starts in {Math.ceil(secondsUntilSinging)}s
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-8xl font-extrabold text-accent tabular-nums">
-                      {Math.ceil(secondsUntilSinging)}
-                    </p>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-col gap-6 px-6 py-48">
-                {lyricLines.map((line, lineIdx) => {
-                  const isActiveLine = lineIdx === currentLineIndex;
-                  // Every word keeps its own highlight (word.idx === activeWordId) regardless of
-                  // which line it's in -- the line grouping is purely visual, word-level tracking
-                  // underneath is unchanged.
-                  const distance =
-                    currentLineIndex < 0 ? null : Math.abs(lineIdx - currentLineIndex);
-                  const lineClass = isActiveLine
-                    ? "text-3xl font-extrabold text-foreground"
-                    : distance === 1
-                      ? "text-xl font-bold text-muted/70"
-                      : "text-lg font-semibold text-muted/35";
-                  return (
-                    <p
-                      key={line.startMs}
-                      ref={(el) => {
-                        lyricLineRefs.current[lineIdx] = el;
-                      }}
-                      className={`flex flex-wrap gap-x-2 leading-relaxed transition-all duration-300 ${lineClass}`}
-                    >
-                      {line.words.map((word) => (
-                        <span
-                          key={word.idx}
-                          className={
-                            word.idx === activeWordId
-                              ? "text-accent"
-                              : undefined
-                          }
-                        >
-                          {word.text ?? "•"}
-                        </span>
-                      ))}
-                    </p>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {micState === "idle" && (
+          <div className="mt-3 flex items-center gap-4">
             <button
-              onClick={handleEnableMicScoring}
-              className="rounded border border-accent px-4 py-2 text-accent text-sm font-medium hover:bg-surface-hover transition-colors"
+              onClick={handlePlayPause}
+              disabled={controlsLocked}
+              aria-label={isPlaying ? "Pause" : "Play"}
+              className="btn btn-primary btn-icon"
             >
-              Enable mic scoring
+              {loadingAudio ? "…" : isPlaying ? <PauseIcon /> : <PlayFilledIcon />}
             </button>
-          )}
-          {micState === "requesting" && (
-            <p className="text-sm text-muted">Requesting microphone access...</p>
-          )}
-          {micState === "calibrating" && (
-            <p className="text-sm text-muted">Stay quiet -- calibrating...</p>
-          )}
-          {micState === "active" && (
-            <div className="flex items-center gap-3">
-              <p className="text-sm text-muted">
-                Mic scoring active &mdash;{" "}
-                {framesCounted === 0 ? "Listening..." : `${scorePercent.toFixed(0)}% on pitch`}
-              </p>
-              <button
-                onClick={handleDisableMicScoring}
-                className="rounded border border-surface-border px-3 py-1 text-muted text-xs font-medium hover:bg-surface-hover transition-colors"
-              >
-                Disable mic scoring
-              </button>
-            </div>
-          )}
-          {micError && <p className="mt-2 text-red-400 text-sm">{micError}</p>}
-        </div>
-
-        <div className="mt-8 border-t border-surface-border pt-6">
-          <h2 className="text-sm font-bold mb-3">Mixer</h2>
-          {STEM_ORDER.map((stem) => (
-            <div key={stem} className="flex items-center gap-3 mb-2">
-              <span className="w-16 text-sm capitalize text-muted">{stem}</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={stemVolumes[stem]}
-                onChange={(e) => handleStemVolumeChange(stem, Number(e.target.value))}
-                disabled={stemMuted[stem]}
-                className="flex-1 accent-[#e2431f]"
-              />
-              <button
-                onClick={() => handleStemMuteToggle(stem)}
-                className={`rounded px-2 py-1 text-xs font-medium border transition-colors ${
-                  stemMuted[stem]
-                    ? "border-accent bg-accent text-white"
-                    : "border-surface-border text-muted hover:bg-surface-hover"
-                }`}
-              >
-                {stemMuted[stem] ? "Muted" : "Mute"}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6 border-t border-surface-border pt-6">
-          <h2 className="text-sm font-bold mb-3">Transpose</h2>
-          <div className="flex items-center gap-3 mb-2">
-            <span className="w-16 text-sm text-muted">Key</span>
             <input
               type="range"
-              min={-6}
-              max={6}
-              step={1}
-              value={pitchSemitones}
-              onChange={(e) => handlePitchChange(Number(e.target.value))}
-              className="flex-1 accent-[#e2431f]"
+              min={0}
+              max={effectiveDurationSeconds || 1}
+              step={0.1}
+              value={currentTimeMs / 1000}
+              onChange={handleSeek}
+              disabled={controlsLocked}
+              aria-label="Position"
+              className="range"
             />
-            <span className="w-12 text-sm text-right text-muted">
-              {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
+            <span className="num text-muted">
+              {formatTime(currentTimeMs / 1000)} / {formatTime(effectiveDurationSeconds)}
             </span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="w-16 text-sm text-muted">Tempo</span>
-            <input
-              type="range"
-              min={75}
-              max={125}
-              step={5}
-              value={tempoPercent}
-              onChange={(e) => handleTempoChange(Number(e.target.value))}
-              className="flex-1 accent-[#e2431f]"
-            />
-            <span className="w-12 text-sm text-right text-muted">{tempoPercent}%</span>
+          <div className="mt-2 flex min-h-11 flex-wrap items-center justify-between gap-x-5">
+            <p className="small">
+              <span className="dot a" />
+              Original
+              {micState === "active" && (
+                <>
+                  <span className="dot b ml-4" />
+                  You
+                </>
+              )}
+            </p>
+            <div className="flex items-center gap-2" aria-live="polite">
+              {micState === "idle" && (
+                <button onClick={handleEnableMicScoring} className="btn btn-small">
+                  Score my singing
+                </button>
+              )}
+              {micState === "requesting" && <p className="note">Asking for your microphone…</p>}
+              {micState === "calibrating" && <p className="note">Stay quiet for a moment…</p>}
+              {micState === "active" && (
+                <>
+                  {framesCounted === 0 ? (
+                    <p className="note">Listening…</p>
+                  ) : (
+                    <p>
+                      <span className="num text-(--b)">{scorePercent.toFixed(0)}%</span> on pitch
+                    </p>
+                  )}
+                  <button onClick={handleDisableMicScoring} className="btn btn-small btn-quiet">
+                    Stop scoring
+                  </button>
+                </>
+              )}
+            </div>
           </div>
+          {micError && <p role="alert">{micError}</p>}
+        </section>
+
+        <div className="mt-5 grid gap-5 md:grid-cols-2">
+          <section className="panel">
+            <h2 className="mb-3 text-[1.45rem]!">Mix</h2>
+            {STEM_ORDER.map((stem) => (
+              <div key={stem} className="slider-row">
+                <span className="capitalize">{stem}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={stemVolumes[stem]}
+                  onChange={(e) => handleStemVolumeChange(stem, Number(e.target.value))}
+                  disabled={stemMuted[stem]}
+                  aria-label={`${stem} volume`}
+                  className="range"
+                />
+                <button
+                  onClick={() => handleStemMuteToggle(stem)}
+                  aria-pressed={stemMuted[stem]}
+                  aria-label={`Mute ${stem}`}
+                  className="btn btn-small px-3!"
+                >
+                  {stemMuted[stem] ? "Muted" : "Mute"}
+                </button>
+              </div>
+            ))}
+          </section>
+
+          <section className="panel">
+            <h2 className="mb-3 text-[1.45rem]!">Key and tempo</h2>
+            <div className="slider-row min-h-14">
+              <span>Key</span>
+              <input
+                type="range"
+                min={-6}
+                max={6}
+                step={1}
+                value={pitchSemitones}
+                onChange={(e) => handlePitchChange(Number(e.target.value))}
+                aria-label="Key, in semitones"
+                className="range"
+              />
+              <span className="num text-right text-muted">
+                {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
+              </span>
+            </div>
+            <div className="slider-row min-h-14">
+              <span>Tempo</span>
+              <input
+                type="range"
+                min={75}
+                max={125}
+                step={5}
+                value={tempoPercent}
+                onChange={(e) => handleTempoChange(Number(e.target.value))}
+                aria-label="Tempo, in percent"
+                className="range"
+              />
+              <span className="num text-right text-muted">{tempoPercent}%</span>
+            </div>
+          </section>
         </div>
 
-        {pkg.karaoke.words.length > 0 && (
-          <button
-            onClick={() => void handleRegenerateLyrics()}
-            disabled={regenerating}
-            className="mt-2 rounded border border-surface-border px-3 py-1.5 text-xs font-medium text-muted disabled:opacity-50 hover:text-foreground hover:border-accent transition-colors"
-          >
-            {regenerating ? "Regenerating lyrics…" : "Regenerate lyrics"}
-          </button>
+        {actionError && (
+          <p role="alert" className="alert mt-6">
+            {actionError}
+          </p>
         )}
 
-        {actionError && <p className="mt-6 text-red-400 text-sm">{actionError}</p>}
-
-        <div className="mt-8 flex items-center justify-between border-t border-surface-border pt-6">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => void handleToggleBookmark()}
-              className={`rounded px-4 py-2 text-sm font-semibold border transition-colors ${
-                trackMeta?.bookmarked
-                  ? "border-accent bg-accent text-white"
-                  : "border-accent text-accent hover:bg-surface-hover"
-              }`}
-            >
-              {trackMeta?.bookmarked ? "Bookmarked" : "Bookmark"}
-            </button>
-            <button
-              onClick={() => void handleRemove()}
-              className="rounded border border-surface-border px-4 py-2 text-sm font-semibold hover:bg-surface-hover transition-colors"
-            >
-              Remove
-            </button>
-          </div>
-          <Link href="/tracks" className="text-sm font-medium text-accent hover:underline">
-            &larr; Back to library
+        <div className="mt-8 flex flex-wrap gap-3">
+          <button
+            onClick={() => void handleToggleBookmark()}
+            aria-pressed={trackMeta?.bookmarked ?? false}
+            className="btn btn-small"
+          >
+            {trackMeta?.bookmarked ? "Bookmarked" : "Bookmark"}
+          </button>
+          <Link href={`/tracks/${id}`} className="btn btn-small">
+            Correct the lyrics
           </Link>
+          {pkg.karaoke.words.length > 0 && (
+            <button
+              onClick={() => void handleRegenerateLyrics()}
+              disabled={regenerating}
+              className="btn btn-small"
+            >
+              {regenerating ? "Transcribing again…" : "Transcribe again"}
+            </button>
+          )}
+          <button onClick={() => void handleRemove()} className="btn btn-small btn-quiet">
+            Delete track
+          </button>
         </div>
       </main>
-    </div>
+    </>
   );
 }

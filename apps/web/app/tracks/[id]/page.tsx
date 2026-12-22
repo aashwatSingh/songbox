@@ -2,20 +2,25 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useState, type ReactNode } from "react";
+import { AppNav } from "@/components/Nav";
 import { getTranscription, realignTrack, type TranscriptionResponse } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 
-function PageHeader({ id }: { id: string }) {
+function Page({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <div className="mb-6 flex items-center gap-4">
-      <Link href="/tracks" className="text-sm font-medium text-accent hover:underline">
-        &larr; Back to tracks
-      </Link>
-      <Link href={`/tracks/${id}/play`} className="text-sm font-medium text-accent hover:underline">
-        Play &rarr;
-      </Link>
-    </div>
+    <>
+      <AppNav />
+      <main id="main">
+        <div className="intro mb-8">
+          <h1 className="mb-4">{title}</h1>
+          <p className="byline">
+            <Link href={`/tracks/${id}/play`}>Back to the player</Link>
+          </p>
+        </div>
+        {children}
+      </main>
+    </>
   );
 }
 
@@ -83,99 +88,92 @@ export default function TrackEditorPage(props: PageProps<"/tracks/[id]">) {
     }
   }
 
-  if (authLoading || user === null) {
+  if (authLoading || user === null || (transcription === null && !error)) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
+      <main id="main">
+        <p className="byline">Loading…</p>
       </main>
     );
   }
 
-  if (error && transcription === null) {
-    return (
-      <main className="max-w-2xl mx-auto py-12 px-6">
-        <PageHeader id={id} />
-        <p className="text-red-400">Could not load transcription: {error}</p>
-      </main>
-    );
-  }
+  const errorMessage = error && (
+    <p role="alert" className="alert mt-6">
+      {error}
+    </p>
+  );
+
   if (transcription === null) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
-      </main>
+      <Page id={id} title="Lyrics">
+        {errorMessage}
+      </Page>
     );
   }
 
   if (!transcription.lyrics_display_allowed) {
     return (
-      <main className="max-w-2xl mx-auto py-12 px-6">
-        <PageHeader id={id} />
-        <h1 className="text-2xl font-bold mb-4">Track {id}</h1>
-        <p className="rounded border border-surface-border bg-surface p-4 text-muted">
-          Lyric display isn&apos;t permitted for this track, so there&apos;s nothing to correct.
+      <Page id={id} title="Lyrics">
+        <p className="note">
+          Lyrics can&rsquo;t be shown for this track, so there is nothing to correct.
         </p>
-      </main>
+      </Page>
     );
   }
 
   if (transcription.language !== "en") {
     return (
-      <main className="max-w-2xl mx-auto py-12 px-6">
-        <PageHeader id={id} />
-        <h1 className="text-2xl font-bold mb-4">Track {id}</h1>
-        <p className="rounded border border-surface-border bg-surface p-4 text-muted">
-          Correction editing is English-only right now (detected language:{" "}
-          {transcription.language}).
+      <Page id={id} title="Lyrics">
+        <p className="note mb-6">
+          You can only correct English lyrics for now. This track was detected as{" "}
+          <span className="num">{transcription.language}</span>.
         </p>
-        <ul className="mt-4 space-y-1">
+        <ul className="panel">
           {transcription.words.map((word) => (
-            <li key={word.idx} className="text-sm">
-              {word.text ?? "(no text)"}{" "}
-              <span className="text-muted">
-                {word.start_ms}ms - {word.end_ms}ms
+            <li key={word.idx} className="flex justify-between gap-4 py-1">
+              {word.text ?? "(no text)"}
+              <span className="num text-muted">
+                {word.start_ms} to {word.end_ms} ms
               </span>
             </li>
           ))}
         </ul>
-      </main>
+      </Page>
     );
   }
 
   if (wordTexts.length === 0) {
     return (
-      <main className="max-w-2xl mx-auto py-12 px-6">
-        <PageHeader id={id} />
-        <h1 className="text-2xl font-bold mb-4">Track {id}</h1>
-        <p className="mb-4 text-sm text-muted">
-          No lyrics were automatically detected for this track &mdash; it may be instrumental, or
-          the audio just didn&apos;t have enough for the transcriber to work with. If you have the
-          rights to this recording, you can type or paste the lyrics yourself below.
+      <Page id={id} title="Add the lyrics">
+        <p className="lede mb-7">
+          No words were found in this track. It may be instrumental, or the singing was too hard to
+          make out. If you have the rights to the lyrics, type or paste them here.
         </p>
         <textarea
           value={freeTextLyrics}
           onChange={(e) => setFreeTextLyrics(e.target.value)}
           rows={8}
           placeholder="Paste or type the lyrics here…"
-          className="w-full rounded border border-surface-border bg-surface px-3 py-2 text-sm focus:outline-none focus:border-accent"
+          aria-label="Lyrics"
+          className="input"
         />
         <button
           onClick={() => void handleSaveFreeText()}
           disabled={savingFreeText || !freeTextLyrics.trim()}
-          className="mt-3 rounded bg-accent px-4 py-2 text-white text-sm font-semibold disabled:opacity-50 hover:bg-accent-hover transition-colors"
+          className="btn btn-primary mt-5"
         >
           {savingFreeText ? "Saving..." : "Save lyrics"}
         </button>
-        {error && <p className="mt-4 text-red-400 text-sm">{error}</p>}
-      </main>
+        {errorMessage}
+      </Page>
     );
   }
 
   return (
-    <main className="max-w-2xl mx-auto py-12 px-6">
-      <PageHeader id={id} />
-      <h1 className="text-2xl font-bold mb-4">Track {id}</h1>
-      <div className="flex flex-wrap gap-2 mb-6">
+    <Page id={id} title="Correct the lyrics">
+      <p className="lede mb-7">
+        Fix any word that was heard wrong. Saving lines every word up with the audio again.
+      </p>
+      <div className="panel mb-6 grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
         {wordTexts.map((text, idx) => (
           <input
             key={idx}
@@ -185,18 +183,15 @@ export default function TrackEditorPage(props: PageProps<"/tracks/[id]">) {
               next[idx] = e.target.value;
               setWordTexts(next);
             }}
-            className="rounded border border-surface-border bg-surface px-2 py-1 text-sm w-24 focus:outline-none focus:border-accent"
+            aria-label={`Word ${idx + 1}`}
+            className="input px-2.5! py-1.5!"
           />
         ))}
       </div>
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="rounded bg-accent px-4 py-2 text-white text-sm font-semibold disabled:opacity-50 hover:bg-accent-hover transition-colors"
-      >
-        {saving ? "Saving..." : "Save & re-align"}
+      <button onClick={handleSave} disabled={saving} className="btn btn-primary">
+        {saving ? "Saving..." : "Save and line up"}
       </button>
-      {error && <p className="mt-4 text-red-400 text-sm">{error}</p>}
-    </main>
+      {errorMessage}
+    </Page>
   );
 }

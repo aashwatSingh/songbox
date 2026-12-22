@@ -18,34 +18,8 @@ import {
   TRANSCRIPTION_LANGUAGES,
   type PipelineStage,
 } from "@/lib/pipeline";
+import { AppNav } from "@/components/Nav";
 import { PipelineProgress } from "@/components/PipelineProgress";
-
-function MusicNoteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-8 w-8">
-      <path d="M9 18V5l12-2v13" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="6" cy="18" r="3" />
-      <circle cx="18" cy="16" r="3" />
-    </svg>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-3.5 w-3.5">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function PlayIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-3.5 w-3.5">
-      <path d="M6 4l14 8-14 8V4z" />
-    </svg>
-  );
-}
 
 function BookmarkIcon({ filled }: { filled: boolean }) {
   return (
@@ -69,14 +43,6 @@ function TrashIcon() {
   );
 }
 
-function UploadIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-4 w-4">
-      <path d="M12 16V4M7 9l5-5 5 5M4 20h16" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function formatDuration(seconds: number | null): string | null {
   if (seconds === null) {
     return null;
@@ -85,6 +51,19 @@ function formatDuration(seconds: number | null): string | null {
   const m = Math.floor(total / 60);
   const s = total % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+/** Held and rejected tracks can't be processed, so they don't count as waiting for lyrics. */
+function needsLyrics(track: TrackSummary): boolean {
+  return track.status === "passed" && !track.has_transcription;
+}
+
+function TrackChip({ track }: { track: TrackSummary }) {
+  if (track.status === "pending_review") return <span className="chip strong">on hold</span>;
+  if (track.status === "rejected") return <span className="chip strong">rejected</span>;
+  if (track.status === "taken_down") return <span className="chip strong">taken down</span>;
+  if (!track.has_transcription) return <span className="chip soft">no lyrics</span>;
+  return <span className="chip quiet">ready</span>;
 }
 
 // Stored with every upload as the uploader's rights statement, so the form has to show it.
@@ -243,7 +222,7 @@ export default function TracksPage() {
           if (result.status === "passed") {
             uploaded.push({ id: result.track_id, label: file.name });
           } else {
-            failures.push(`${file.name}: held for review (${result.status})`);
+            failures.push(`${file.name} is on hold until an administrator reviews it.`);
           }
         } catch (err) {
           failures.push(`${file.name}: ${err instanceof Error ? err.message : "upload failed"}`);
@@ -355,7 +334,7 @@ export default function TracksPage() {
     if (tracks === null) {
       return;
     }
-    setSelectedIds(new Set(tracks.filter((t) => !t.has_transcription).map((t) => t.track_id)));
+    setSelectedIds(new Set(tracks.filter(needsLyrics).map((t) => t.track_id)));
   };
 
   const toggleSelected = (trackId: string) => {
@@ -408,64 +387,58 @@ export default function TracksPage() {
 
   if (authLoading || user === null) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
+      <main id="main">
+        <p className="byline">Loading…</p>
       </main>
     );
   }
 
+  const count = tracks?.length ?? 0;
   const bookmarkedCount = tracks?.filter((t) => t.bookmarked).length ?? 0;
+  const withoutLyrics = tracks?.filter(needsLyrics).length ?? 0;
 
   return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between px-8 py-5 border-b border-surface-border">
-        <span className="text-xl font-bold tracking-tight">SongBox</span>
-        <nav className="flex items-center gap-6">
-          <Link href="/tracks" className="text-sm font-medium text-accent">
-            Library
-          </Link>
-          <Link href="/review" className="text-sm font-medium text-muted hover:text-foreground">
-            Review
-          </Link>
-        </nav>
-        <div className="flex items-center gap-4">
-          <button
-            onClick={openFilePicker}
-            className="flex items-center gap-2 rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover transition-colors"
-          >
-            <UploadIcon />
-            Upload track
-          </button>
-          <button onClick={() => void handleLogout()} className="text-sm text-muted hover:text-foreground">
-            Log out
-          </button>
-        </div>
-      </header>
+    <>
+      <AppNav current="library">
+        <button
+          onClick={openFilePicker}
+          aria-label="Upload track"
+          className="btn btn-primary btn-small"
+        >
+          Upload
+        </button>
+      </AppNav>
 
-      <main className="max-w-6xl mx-auto px-8 py-10">
-        <h1 className="text-4xl font-extrabold tracking-tight">Your tracks</h1>
-        <p className="mt-2 text-sm text-muted">
-          {tracks?.length ?? 0} track{tracks?.length === 1 ? "" : "s"} · {bookmarkedCount} bookmarked
-        </p>
+      <main id="main">
+        <div className="intro">
+          <h1 className="mb-4">Your tracks</h1>
+          <p className="byline">
+            {count} track{count === 1 ? "" : "s"}, {bookmarkedCount} bookmarked. Signed in as{" "}
+            <span className="wrap-anywhere">{user.email}</span>.{" "}
+            <button onClick={() => void handleLogout()} className="underline underline-offset-4">
+              Log out
+            </button>
+          </p>
+        </div>
 
         {processingTrackId && (
-          <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-surface-border bg-surface p-4 max-w-md">
+          <div className="panel mt-8">
             {processingError ? (
-              <>
-                <p className="text-sm text-red-400">{processingError}</p>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p role="alert">{processingError}</p>
                 <button
                   onClick={() => void runPipelineFor(processingTrackId)}
-                  className="shrink-0 rounded border border-accent px-3 py-1.5 text-sm font-medium text-accent hover:bg-surface-hover transition-colors"
+                  className="btn btn-small"
                 >
-                  Retry
+                  Try again
                 </button>
-              </>
+              </div>
             ) : (
-              <div className="w-full">
+              <>
                 {batchTotal > 1 && (
-                  <p className="mb-2 text-xs font-medium text-muted">
+                  <p className="byline mb-2">
                     Song {Math.min(batchDone + 1, batchTotal)} of {batchTotal}
-                    {batchLabel && <span className="text-foreground"> &middot; {batchLabel}</span>}
+                    {batchLabel && `, ${batchLabel}`}
                   </p>
                 )}
                 <PipelineProgress
@@ -474,7 +447,7 @@ export default function TracksPage() {
                   trackDurationSeconds={processingDuration}
                   startedAt={processingStartedAt}
                 />
-              </div>
+              </>
             )}
           </div>
         )}
@@ -482,59 +455,23 @@ export default function TracksPage() {
         {/* Per-song failures from a batch. Shown after the run rather than aborting it: one bad
             file in a batch of ten must not cost the other nine. */}
         {batchFailures.length > 0 && (
-          <div className="mt-4 rounded-lg border border-surface-border bg-surface p-4 max-w-md">
+          <div role="alert" className="alert mt-6">
             <div className="flex items-start justify-between gap-4">
-              <p className="text-sm font-medium text-red-400">
+              <p className="font-medium">
                 {batchFailures.length} song{batchFailures.length === 1 ? "" : "s"} could not be
                 processed
               </p>
-              <button
-                onClick={() => setBatchFailures([])}
-                className="shrink-0 text-xs text-muted hover:text-foreground"
-              >
+              <button onClick={() => setBatchFailures([])} className="btn btn-small btn-quiet">
                 Dismiss
               </button>
             </div>
-            <ul className="mt-2 flex flex-col gap-1">
+            <ul className="mt-1">
               {batchFailures.map((f) => (
-                <li key={f} className="text-xs text-muted">
+                <li key={f} className="small">
                   {f}
                 </li>
               ))}
             </ul>
-          </div>
-        )}
-
-        {/* Bulk actions appear only once something is ticked, so the normal library view stays
-            uncluttered. Disabled while a run is in flight -- the backend serializes heavy jobs
-            anyway, and starting a second batch mid-run would just pile up 409s. */}
-        {tracks !== null && tracks.some((t) => !t.has_transcription) && selectedIds.size === 0 && (
-          <button
-            onClick={selectAllMissingLyrics}
-            className="mt-4 rounded border border-surface-border px-3 py-1.5 text-xs font-medium text-muted hover:border-accent hover:text-foreground transition-colors"
-          >
-            Select all {tracks.filter((t) => !t.has_transcription).length} without lyrics
-          </button>
-        )}
-
-        {selectedIds.size > 0 && (
-          <div className="mt-4 flex items-center gap-3 rounded-lg border border-accent bg-surface p-4 max-w-md">
-            <p className="text-sm">
-              {selectedIds.size} selected
-            </p>
-            <button
-              onClick={() => void handleGenerateSelected()}
-              disabled={processingTrackId !== null || uploading}
-              className="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-accent-hover transition-colors"
-            >
-              Generate lyrics for selected
-            </button>
-            <button
-              onClick={() => setSelectedIds(new Set())}
-              className="text-xs text-muted hover:text-foreground"
-            >
-              Clear
-            </button>
           </div>
         )}
 
@@ -552,47 +489,68 @@ export default function TracksPage() {
         {showUpload && (
           <form
             onSubmit={(e) => void handleUpload(e)}
-            className="mt-6 flex flex-col gap-3 rounded-lg border border-surface-border bg-surface p-5 max-w-md"
+            className="panel intro mt-8 flex flex-col gap-5"
           >
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                selectFiles(Array.from(e.dataTransfer.files ?? []));
+              }}
+              className={dragActive ? "drop is-over" : "drop"}
+            >
+              {uploadFiles.length === 1 ? (
+                <span className="font-medium">{uploadFiles[0].name}</span>
+              ) : uploadFiles.length > 1 ? (
+                <span className="font-medium">{uploadFiles.length} files selected</span>
+              ) : (
+                <>
+                  Choose files<span className="text-muted"> or drag them here</span>
+                </>
+              )}
+            </button>
             {uploadFiles.length > 1 ? (
               // A single Title box cannot name five different songs. With a batch, each track is
               // titled from its own filename instead -- the same rule the single-file path already
               // used as its default.
-              <p className="rounded border border-surface-border bg-background px-3 py-2 text-sm text-muted">
-                {uploadFiles.length} songs selected &mdash; each is titled from its filename.
+              <p className="note">
+                {uploadFiles.length} songs selected. Each is titled from its filename.
               </p>
             ) : (
-              <label className="flex flex-col gap-1">
-                <span className="text-sm font-medium">Title</span>
+              <label className="field">
+                <span>Title</span>
                 <input
                   type="text"
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder="Track title"
-                  className="rounded border border-surface-border bg-background px-3 py-2 text-sm"
+                  className="input"
                 />
               </label>
             )}
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-medium">
-                Artist{uploadFiles.length > 1 && " (applied to all)"}
-              </span>
+            <label className="field">
+              <span>Artist{uploadFiles.length > 1 && " (applied to all)"}</span>
               <input
                 type="text"
                 value={uploadArtist}
                 onChange={(e) => setUploadArtist(e.target.value)}
                 placeholder="Artist name"
-                className="rounded border border-surface-border bg-background px-3 py-2 text-sm"
+                className="input"
               />
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm font-medium">
-                Language{uploadFiles.length > 1 && " (applied to all)"}
-              </span>
+            <label className="field">
+              <span>Language{uploadFiles.length > 1 && " (applied to all)"}</span>
               <select
                 value={uploadLanguage}
                 onChange={(e) => setUploadLanguage(e.target.value)}
-                className="rounded border border-surface-border bg-background px-3 py-2 text-sm"
+                className="input"
               >
                 {TRANSCRIPTION_LANGUAGES.map(([code, label]) => (
                   <option key={code} value={code}>
@@ -600,154 +558,129 @@ export default function TracksPage() {
                   </option>
                 ))}
               </select>
-              <span className="text-xs text-muted">
-                Auto-detect works well for English. For other languages it can guess wrong and
-                garble the whole transcript &mdash; picking the language here avoids that.
+              <span className="small">
+                Auto-detect works well for English. For other languages, pick the language here. A
+                wrong guess garbles the whole transcript.
               </span>
             </label>
-            <div className="flex flex-col gap-1">
-              <span className="text-sm font-medium">Audio files</span>
+            {uploadError && (
+              <p role="alert" className="alert">
+                {uploadError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
               <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragActive(true);
-                }}
-                onDragLeave={() => setDragActive(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragActive(false);
-                  selectFiles(Array.from(e.dataTransfer.files ?? []));
-                }}
-                className={`rounded border border-dashed px-4 py-6 text-sm transition-colors ${
-                  dragActive
-                    ? "border-accent bg-surface-hover text-foreground"
-                    : "border-surface-border text-muted hover:border-accent hover:text-foreground"
-                }`}
+                type="submit"
+                disabled={uploadFiles.length === 0 || uploading}
+                className="btn btn-primary"
               >
-                {uploadFiles.length === 1 ? (
-                  <span className="text-foreground font-medium">{uploadFiles[0].name}</span>
-                ) : uploadFiles.length > 1 ? (
-                  <span className="text-foreground font-medium">
-                    {uploadFiles.length} files selected
-                  </span>
-                ) : (
-                  <>
-                    Choose files<span className="text-muted"> or drag them here</span>
-                  </>
-                )}
+                {uploading
+                  ? batchTotal > 1
+                    ? `Uploading ${batchDone + 1} of ${batchTotal}...`
+                    : "Uploading..."
+                  : uploadFiles.length > 1
+                    ? `Upload ${uploadFiles.length} songs`
+                    : "Upload"}
               </button>
+              <p className="small">
+                Uploading records this statement from you: &ldquo;{UPLOAD_ATTESTATION}&rdquo;
+              </p>
             </div>
-            {uploadError && <p className="text-red-400 text-sm">{uploadError}</p>}
-            <p className="text-xs text-muted">
-              Uploading records this statement from you: &ldquo;{UPLOAD_ATTESTATION}&rdquo;
-            </p>
-            <button
-              type="submit"
-              disabled={uploadFiles.length === 0 || uploading}
-              className="self-start rounded bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-accent-hover transition-colors"
-            >
-              {uploading
-                ? batchTotal > 1
-                  ? `Uploading ${batchDone + 1} of ${batchTotal}...`
-                  : "Uploading..."
-                : uploadFiles.length > 1
-                  ? `Upload ${uploadFiles.length} songs`
-                  : "Upload"}
-            </button>
           </form>
         )}
 
-        {error && <p className="mt-6 text-red-400 text-sm">{error}</p>}
+        {error && (
+          <p role="alert" className="alert mt-6">
+            {error}
+          </p>
+        )}
 
         {tracks === null ? (
-          <p className="mt-8 text-muted">Loading tracks...</p>
+          !error && <p className="byline mt-10">Loading tracks...</p>
         ) : tracks.length === 0 ? (
-          <p className="mt-8 text-muted">No tracks yet.</p>
+          <p className="byline mt-10">No tracks yet. Upload a recording you made to start.</p>
         ) : (
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {tracks.map((track) => {
-              const duration = formatDuration(track.duration_seconds);
-              const busy = busyTrackId === track.track_id;
-              return (
-                <div
-                  key={track.track_id}
-                  className="rounded-lg border border-surface-border bg-surface overflow-hidden flex flex-col"
-                >
-                  <div className="relative aspect-square bg-gradient-to-br from-[#2b3018] to-[#14150d] flex items-center justify-center text-[#9ba385]">
-                    <MusicNoteIcon />
-                    {/* Selection for bulk lyric generation. Sits on the artwork so it is reachable
-                        without adding a row to every card. */}
-                    <label
-                      className="absolute left-2 top-2 flex cursor-pointer items-center gap-1.5 rounded bg-background/80 px-2 py-1 text-xs"
-                      onClick={(e) => e.stopPropagation()}
+          <section aria-label="Tracks" className="panel mt-10 px-4! pb-3!">
+            {/* Disabled while a run is in flight -- the backend serializes heavy jobs anyway, and
+                starting a second batch mid-run would just pile up 409s. */}
+            {(selectedIds.size > 0 || withoutLyrics > 0) && (
+              <div className="mb-4 flex min-h-10 flex-wrap items-center gap-3 px-4">
+                {selectedIds.size > 0 ? (
+                  <>
+                    <p>{selectedIds.size} selected</p>
+                    <button
+                      onClick={() => void handleGenerateSelected()}
+                      disabled={processingTrackId !== null || uploading}
+                      className="btn btn-primary btn-small"
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(track.track_id)}
-                        onChange={() => toggleSelected(track.track_id)}
-                        className="accent-[#e2431f]"
-                        aria-label={`Select ${track.title ?? "Untitled"} for bulk generation`}
-                      />
-                      <span className="text-muted">Select</span>
-                    </label>
-                    {!track.has_transcription && (
-                      <span className="absolute right-2 top-2 rounded bg-background/80 px-2 py-1 text-xs text-muted">
-                        No lyrics
-                      </span>
-                    )}
-                  </div>
-                  <div className="p-4 flex flex-col gap-1 flex-1">
-                    <span className="text-xs font-semibold tracking-wide text-accent uppercase">
-                      Track
-                    </span>
-                    <h3 className="font-bold leading-tight truncate">
-                      {track.title ?? "Untitled"}
-                    </h3>
-                    <p className="text-sm text-muted truncate">{track.artist ?? "Unknown artist"}</p>
-                    {duration && (
-                      <p className="mt-1 flex items-center gap-1 text-xs text-muted">
-                        <ClockIcon />
-                        {duration}
+                      Generate lyrics
+                    </button>
+                    <button
+                      onClick={() => setSelectedIds(new Set())}
+                      className="btn btn-small btn-quiet"
+                    >
+                      Clear
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={selectAllMissingLyrics} className="btn btn-small">
+                    Select {withoutLyrics} without lyrics
+                  </button>
+                )}
+              </div>
+            )}
+
+            <ul className="tracks">
+              {tracks.map((track) => {
+                const title = track.title ?? "Untitled";
+                const busy = busyTrackId === track.track_id;
+                return (
+                  <li key={track.track_id} className="track">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(track.track_id)}
+                      onChange={() => toggleSelected(track.track_id)}
+                      aria-label={`Select ${title}`}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{title}</p>
+                      <p className="byline truncate text-[1rem]!">
+                        {track.artist ?? "Unknown artist"}
                       </p>
-                    )}
-                    <div className="mt-3 flex items-center gap-2">
-                      <Link
-                        href={`/tracks/${track.track_id}/play`}
-                        className="flex-1 flex items-center justify-center gap-1.5 rounded border border-surface-border py-2 text-sm font-medium hover:bg-surface-hover transition-colors"
-                      >
-                        <PlayIcon />
-                        View
+                    </div>
+                    <span className="num text-muted max-md:hidden">
+                      {formatDuration(track.duration_seconds)}
+                    </span>
+                    <TrackChip track={track} />
+                    <div className="track-actions flex items-center gap-2">
+                      <Link href={`/tracks/${track.track_id}/play`} className="btn btn-small">
+                        Open
                       </Link>
                       <button
                         onClick={() => void handleToggleBookmark(track.track_id)}
                         disabled={busy}
-                        aria-label={track.bookmarked ? "Remove bookmark" : "Bookmark"}
-                        className={`flex items-center justify-center rounded border p-2 transition-colors disabled:opacity-50 ${
-                          track.bookmarked
-                            ? "border-accent bg-accent text-white"
-                            : "border-surface-border hover:bg-surface-hover"
-                        }`}
+                        aria-pressed={track.bookmarked}
+                        aria-label={`Bookmark ${title}`}
+                        className="btn btn-icon"
                       >
                         <BookmarkIcon filled={track.bookmarked} />
                       </button>
                       <button
                         onClick={() => void handleDelete(track.track_id)}
                         disabled={busy}
-                        aria-label="Delete track"
-                        className="flex items-center justify-center rounded border border-surface-border p-2 hover:bg-surface-hover transition-colors disabled:opacity-50"
+                        aria-label={`Delete ${title}`}
+                        className="btn btn-icon"
                       >
                         <TrashIcon />
                       </button>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
       </main>
-    </div>
+    </>
   );
 }

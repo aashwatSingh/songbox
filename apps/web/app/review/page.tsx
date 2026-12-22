@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AppNav } from "@/components/Nav";
 import { listReviewQueue, type ReviewQueueItem } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 
@@ -34,62 +34,59 @@ export default function ReviewPage() {
 
   if (authLoading || user === null) {
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <p className="text-muted">Loading...</p>
+      <main id="main">
+        <p className="byline">Loading…</p>
       </main>
     );
   }
 
   return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between px-8 py-5 border-b border-surface-border">
-        <span className="text-xl font-bold tracking-tight">SongBox</span>
-        <nav className="flex items-center gap-6">
-          <Link href="/tracks" className="text-sm font-medium text-muted hover:text-foreground">
-            Library
-          </Link>
-          <Link href="/review" className="text-sm font-medium text-accent">
-            Review
-          </Link>
-        </nav>
-        <span className="text-sm text-muted">{user.email}</span>
-      </header>
+    <>
+      <AppNav current="review" />
+      <main id="main">
+        <div className="intro">
+          <h1 className="mb-5">On hold</h1>
+          <p className="lede">
+            These uploads are waiting for an administrator to review them. They can&rsquo;t be
+            turned into karaoke tracks before that. You can delete them from your library.
+          </p>
+        </div>
 
-      <main className="max-w-4xl mx-auto px-8 py-10">
-        <h1 className="text-4xl font-bold tracking-tight">Rights review</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted">
-          These uploads are on hold until an administrator reviews them. They can&apos;t be
-          turned into karaoke tracks before that. You can delete them from your library.
-        </p>
-
-        {error && <p className="mt-6 text-red-400 text-sm">{error}</p>}
+        {error && (
+          <p role="alert" className="alert mt-8">
+            {error}
+          </p>
+        )}
 
         {items === null ? (
-          <p className="mt-8 text-muted">Loading…</p>
+          !error && <p className="byline mt-10">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="mt-8 text-muted">Nothing is waiting for review.</p>
+          <p className="byline mt-10">Nothing is waiting for review.</p>
         ) : (
-          <ul className="mt-8 flex flex-col gap-4">
+          <ul className="mt-10 flex flex-col gap-5">
             {items.map((item) => (
-              <li
-                key={item.track_id}
-                className="rounded-lg border border-surface-border bg-surface p-5"
-              >
-                <p className="font-semibold">{item.title ?? "Untitled"}</p>
-                <p className="text-sm text-muted">{item.artist ?? "Unknown artist"}</p>
-                <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="text-muted">Matched release</dt>
-                  <dd>{item.matched_release ?? "none (lookup did not return a match)"}</dd>
-                  <dt className="text-muted">Uploaded</dt>
-                  <dd>{formatUploaded(item.uploaded_at)}</dd>
-                  <dt className="text-muted">Your statement</dt>
-                  <dd className="break-words">{item.attestation_text}</dd>
+              <li key={item.track_id} className="panel">
+                <h2 className="text-[1.6rem]">{item.title ?? "Untitled"}</h2>
+                <p className="byline mb-4">{item.artist ?? "Unknown artist"}</p>
+                <dl className="facts">
+                  <div>
+                    <dt>Matched release</dt>
+                    <dd>{item.matched_release ?? "None. The rights check couldn\u2019t be finished."}</dd>
+                  </div>
+                  <div>
+                    <dt>Uploaded</dt>
+                    <dd className="num">{formatUploaded(item.uploaded_at)}</dd>
+                  </div>
+                  <div>
+                    <dt>Your statement</dt>
+                    <dd>&ldquo;{item.attestation_text}&rdquo;</dd>
+                  </div>
                 </dl>
               </li>
             ))}
           </ul>
         )}
       </main>
-    </div>
+    </>
   );
 }

@@ -35,60 +35,59 @@ export default function SignupPage() {
   };
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-6">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <span className="text-2xl font-bold tracking-tight">SongBox</span>
-        </div>
-        <div className="rounded-lg border border-surface-border bg-surface p-6">
-          <h1 className="text-xl font-bold mb-6">Sign up</h1>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Email</span>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="rounded border border-surface-border bg-background px-3 py-2 text-sm focus:outline-none focus:border-accent"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Password</span>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="rounded border border-surface-border bg-background px-3 py-2 text-sm focus:outline-none focus:border-accent"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Confirm password</span>
-              <input
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="rounded border border-surface-border bg-background px-3 py-2 text-sm focus:outline-none focus:border-accent"
-              />
-            </label>
-            {error && <p className="text-red-400 text-sm">{error}</p>}
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rounded bg-accent px-3 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:bg-accent-hover transition-colors"
-            >
-              {submitting ? "Signing up..." : "Sign up"}
-            </button>
-          </form>
-        </div>
-        <p className="text-sm text-muted mt-4 text-center">
+    <main id="main">
+      <div className="intro max-w-md">
+        <p className="byline mb-4">
+          <Link href="/">SongBox</Link>
+        </p>
+        <h1 className="mb-8">Sign up</h1>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+          <label className="field">
+            <span>Email</span>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input"
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="input"
+            />
+          </label>
+          <label className="field">
+            <span>Confirm password</span>
+            <input
+              type="password"
+              required
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="input"
+            />
+          </label>
+          {error && (
+            <p role="alert" className="alert">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={submitting} className="btn btn-primary self-start">
+            {submitting ? "Signing up..." : "Sign up"}
+          </button>
+        </form>
+        <p className="small mt-8">
           Already have an account?{" "}
-          <Link href="/login" className="text-accent hover:underline">
-            Log in
-          </Link>
+          <Link href="/login">Log in</Link>
         </p>
       </div>
     </main>
