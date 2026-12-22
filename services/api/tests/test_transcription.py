@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from faster_whisper.audio import decode_audio
 
 from app.transcription import (
     AlignmentError,
@@ -11,6 +12,11 @@ from app.transcription import (
     run_transcription_and_alignment,
     transcribe_audio,
 )
+
+
+def test_faster_whisper_can_read_audio_with_the_installed_av(synthetic_wav: Path) -> None:
+    """An av release it doesn't support makes every transcription fail. Needs no speech model."""
+    assert decode_audio(str(synthetic_wav)).size > 0
 
 
 def test_transcribe_audio_returns_an_empty_transcript_when_no_speech_is_found(

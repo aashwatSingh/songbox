@@ -75,6 +75,7 @@ image = (
         "demucs>=4.0",
         "numpy>=1.26",
         "faster-whisper>=1.0",
+        "av<19",  # see pyproject.toml
         "soundfile>=0.12",
         "torchcrepe>=0.0.23",
         "librosa>=0.10",

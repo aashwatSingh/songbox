@@ -17,6 +17,8 @@ dependencies = [
     "demucs>=4.0",
     "numpy>=1.26",
     "faster-whisper>=1.0",
+    # faster-whisper 1.2.1 opens audio with an option that av 19 removed.
+    "av<19",
     "soundfile>=0.12",
     "torchcrepe>=0.0.23",
     "librosa>=0.10",
