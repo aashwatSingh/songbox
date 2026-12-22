@@ -174,7 +174,8 @@ milestone reaches them):
    a real cost-per-track figure for an actual multi-minute song, since Demucs/Whisper/CREPE
    processing time scales with track length and this milestone only measured a 3-second synthetic
    tone — `TODO: unmeasured` until a real-length track is run through the same deployment.
-5. **New in M4a.** Alignment accuracy is 68.2ms median (37.2% within 50ms), missing the ±50ms target —
+5. **New in M4a, answered 2026-12-22:** it was a systematic delay of about 50ms. Correcting it gives
+   40.4ms median (see `docs/BENCHMARKS.md`). The original question: alignment accuracy is 68.2ms median (37.2% within 50ms), missing the ±50ms target —
    what closes the gap? Candidates, none yet tried: a larger wav2vec2 variant
    (`WAV2VEC2_ASR_LARGE_LV60K_960H`), checking whether the separated vocal stem's audio quality
    (post-Demucs artifacts) degrades alignment precision versus aligning against the original mix, or

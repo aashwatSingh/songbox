@@ -70,7 +70,7 @@ All 8 planned milestones (M0–M8) are complete: rights gate, hardened ingest, s
 transcription + alignment, pitch + structure extraction, the full player (mixer, transposition,
 live mic scoring), retention/takedown, and real authentication.
 
-**241 backend tests** and 30 frontend tests. Two of the backend tests are skipped
+**249 backend tests** and 32 frontend tests. Two of the backend tests are skipped
 unless you opt in, because they make real, billable calls to Modal to check that its network block
 works. `ruff` and `mypy --strict` are clean.
 
@@ -78,8 +78,9 @@ Full build history — every milestone's design spec, implementation plan, and s
 [`docs/`](docs), including two full reviews that each found and fixed security issues.
 
 **Known, honestly-tracked gaps** (see [`docs/STATUS.md`](docs/STATUS.md) for the full list):
-licensed music has a place in the schema, but there is no way to add a license yet; alignment
-accuracy is measured at 68.2ms median, missing the ±50ms target; live mic-bleed survival
+licensed music has a place in the schema, but there is no way to add a license yet; lyrics
+still have mistakes (18.4% of words are wrong, missing or invented on seven test songs, see
+[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)); live mic-bleed survival
 has never been tested against a real microphone/speaker setup; no production hosting is configured
 yet (this runs locally via Docker Compose).
 

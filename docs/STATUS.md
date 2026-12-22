@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-22.
 
+## Done — lyrics fix (2026-12-22)
+
+- Lyrics were missing lines because a speech detector decided what Whisper heard. `app/singing.py`
+  now finds the singing by loudness, and asks Whisper again for stretches it skipped.
+- Words are aligned one phrase at a time and 50ms earlier, and numbers are no longer deleted.
+- On the seven English benchmark songs, wrong, missing or invented words went from 23.4% to 18.4%, and
+  the typical timing error from 65ms to 38ms. M4's timing goal (±50ms median) is now met, at 40.4ms.
+  Numbers, method and what was tried and dropped are in `docs/BENCHMARKS.md`.
+- Existing tracks keep their old lyrics until "Transcribe again" is pressed in the player.
+
 ## Done — audit fixes
 
 - **Only an admin can clear a held track.** Each user is the only member of their tenant, so the old
@@ -1596,8 +1606,8 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
 ## In flight
 
 - Nothing mid-work right now. M0, M1, M2, M3, M4a, M4b, M5, M6a, M6b, M6c, M7 (M7a/M7b/M7c), and M8
-  are all done. M4a's measured aligned-English accuracy (68.2ms median, 37.2% within 50ms) does not
-  meet `docs/PLAN.md`'s ±50ms acceptance criterion — see M4a's entry below. That decision has been
+  are all done. M4a's measured aligned-English accuracy (68.2ms median, 37.2% within 50ms) did not
+  meet `docs/PLAN.md`'s ±50ms acceptance criterion until the lyrics fix above — see M4a's entry below. That decision has been
   made, not left pending: merge M4a as engineering-complete with the gap documented, tracked as real
   follow-up work (`docs/PLAN.md` open question 5, commit `d3ff5ff`), not a merge blocker. Real
   authentication is no longer an open gap — M8 closed `docs/PLAN.md` open question 9, replacing the

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
+from itertools import count
 from pathlib import Path
 
 import soundfile as sf
@@ -9,6 +10,9 @@ import torch
 import torchaudio
 import torchaudio.functional as F
 from faster_whisper import WhisperModel
+from faster_whisper.audio import decode_audio
+
+from app.singing import SAMPLE_RATE, find_singing, find_skipped
 
 ENGLISH_LANGUAGE_CODE = "en"
 
@@ -87,9 +91,16 @@ class Word:
 
 @dataclass(frozen=True)
 class Transcript:
-    text: str
     language: str
-    words: list[Word]  # Whisper-native word timings (word_timestamps=True)
+    phrases: list[list[Word]]  # Whisper's own word timings, grouped as Whisper heard them
+
+    @property
+    def words(self) -> list[Word]:
+        return [word for phrase in self.phrases for word in phrase]
+
+    @property
+    def text(self) -> str:
+        return " ".join(word.text for word in self.words)
 
 
 @dataclass(frozen=True)
@@ -100,6 +111,10 @@ class TranscriptionResult:
     words: list[Word]
 
 
+# (start seconds, end seconds, text, probability) for each word
+Phrase = list[tuple[float, float, str, float]]
+
+
 def transcribe_audio(
     path: Path,
     model_size: str = DEFAULT_WHISPER_MODEL_SIZE,
@@ -108,8 +123,7 @@ def transcribe_audio(
 ) -> Transcript:
     """Transcribe `path` with faster-whisper, requesting word-level timestamps directly from
     Whisper. Used as-is for non-English tracks (the "whisper_native" aligner path) and as the
-    source text for English tracks, which then get forced-aligned by align_words() for tighter
-    timing precision.
+    source text for English tracks, which align_phrases() then gives tighter timings.
 
     `language` is an ISO code (e.g. "hi", "es") that pins decoding to that language; None keeps
     Whisper's own auto-detection. Pinning it matters more than it looks: measured on this project,
@@ -132,63 +146,62 @@ def transcribe_audio(
     except Exception as exc:
         raise TranscriptionError(f"could not load whisper model {model_size!r}: {exc}") from exc
 
-    try:
+    def listen(parts: list[tuple[float, float]], language: str | None) -> tuple[list[Phrase], str]:
         segments, info = model.transcribe(
-            str(path),
+            samples,
             word_timestamps=True,
-            # The input is a separated vocal stem, so the gaps between lines are not silence --
-            # they are separation artifacts and instrumental bleed. Whisper happily hallucinates
-            # words into that. VAD drops those regions before decoding instead.
-            vad_filter=True,
+            # Whisper invents words when it is given long gaps, so it only gets the singing.
+            clip_timestamps=[seconds for part in parts for seconds in part],
             # Stops one bad line from steering every line after it. Whisper's default is to feed
             # its own previous output back in as context, which on hard audio turns a single
             # mishearing into a run of them (and occasionally a repeat loop).
             condition_on_previous_text=False,
             beam_size=5,
-            # Measured against a real track: without a prompt, Whisper (medium) rendered a sung
-            # "Annihilate" as "I'm not late" -- the word plausible-sounding but wrong, nothing in
-            # the acoustic signal to prefer the real one. Passing the track's own title/artist as
-            # initial_prompt fixed it (0 -> 1 occurrences of the correct word across the full
-            # track) at an ~18% time cost (345s -> 408s on that same 232s track). It only biases
-            # decoding toward this vocabulary, it does not force it -- so a wrong/missing
-            # title never corrupts an otherwise-correct transcript, only a genuinely ambiguous
-            # word gets nudged toward the hint.
+            # The track's title and artist, which fixed a sung "Annihilate" that came out as "I'm
+            # not late". With condition_on_previous_text off, Whisper only uses it for the first
+            # 30 seconds. Repeating it for the whole song (`hotwords`) was measured and is worse:
+            # see docs/BENCHMARKS.md.
             initial_prompt=initial_prompt,
-            # None means "auto-detect", which is faster-whisper's own default -- so passing this
-            # through unset changes nothing for every existing track.
             language=language,
         )
-        segment_list = list(segments)
+        phrases = [
+            [
+                (word.start, word.end, word.word.strip(), word.probability)
+                for word in segment.words or []
+            ]
+            for segment in segments
+        ]
+        return [phrase for phrase in phrases if phrase], info.language
+
+    try:
+        samples = decode_audio(str(path), sampling_rate=SAMPLE_RATE)
+        singing = find_singing(samples)
+        if not singing:
+            # An instrumental or a near-silent stem: a valid empty result, not an error.
+            return Transcript(language=language or ENGLISH_LANGUAGE_CODE, phrases=[])
+        heard, language = listen(singing, language)
+        for part in find_skipped(samples, [word[:2] for phrase in heard for word in phrase]):
+            heard += listen([part], language)[0]
     except Exception as exc:
         raise TranscriptionError(f"transcription failed: {exc}") from exc
 
-    text_parts: list[str] = []
-    words: list[Word] = []
-    idx = 0
-    for segment in segment_list:
-        text_parts.append(segment.text.strip())
-        if segment.words is None:
-            raise TranscriptionError("word_timestamps=True but a segment had no words")
-        for w in segment.words:
-            words.append(
+    index = count()
+    return Transcript(
+        language=language,
+        phrases=[
+            [
                 Word(
-                    idx=idx,
-                    text=w.word.strip(),
-                    start_ms=int(w.start * 1000),
-                    end_ms=int(w.end * 1000),
-                    confidence=w.probability,
+                    idx=next(index),
+                    text=text,
+                    start_ms=int(start * 1000),
+                    end_ms=int(end * 1000),
+                    confidence=probability,
                 )
-            )
-            idx += 1
-
-    # No speech detected is a legitimate empty result, not an error -- an instrumental-only
-    # track, a near-silent vocals stem after separation, or (in tests) a synthetic tone are all
-    # real, valid input. faster-whisper still identifies a language from an initial audio window
-    # independent of segmentation/VAD (confirmed empirically: info.language is a valid non-empty
-    # code even when zero segments are found), so there is nothing to raise here -- just return
-    # the empty result and let the caller (run_transcription_and_alignment) decide what to do
-    # with zero words.
-    return Transcript(text=" ".join(text_parts).strip(), language=info.language, words=words)
+                for start, end, text, probability in phrase
+            ]
+            for phrase in sorted(heard)
+        ],
+    )
 
 
 _WAV2VEC2_BUNDLE = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
@@ -210,100 +223,165 @@ def _load_waveform(path: Path) -> tuple[torch.Tensor, int]:
     return waveform, sample_rate
 
 
-def align_words(path: Path, text: str) -> list[Word]:
-    """Force-align `text` (assumed correct) against the audio at `path` using the MIT-licensed
-    English wav2vec2 ASR bundle. English only -- callers must route non-English tracks to
-    transcribe_audio()'s own word timings instead (see run_transcription_and_alignment).
+# The aligner marks a word slightly after it is sung: 50 to 63 ms late on six of the seven songs in
+# docs/BENCHMARKS.md. Correcting that brings the typical error from 67 ms to 40 ms.
+_ALIGNER_DELAY_MS = 50
+# How far outside Whisper's own timing a phrase may be found.
+_PHRASE_MARGIN_MS = 500
 
-    Runs the acoustic forward pass over the whole clip in one call (not chunked) -- see this
-    file's module-level design note in the plan for why that's correct and bounded. Word
-    boundaries come from tokenizing per-word and regrouping by known word length, not from the
-    bundle's '|' separator token.
-    """
-    words_text = text.split()
-    if not words_text:
-        raise AlignmentError("cannot align empty text")
+# The CTC blank ('-') and word separator ('|') are structural, not letters. Left in, a hyphenated
+# word would put the blank into the target, which forced_align() rejects.
+_LETTERS = {
+    label: index for index, label in enumerate(_WAV2VEC2_BUNDLE.get_labels()) if label not in "-|"
+}
 
+
+@dataclass(frozen=True)
+class _Emission:
+    """What the aligner hears in each short frame of a song."""
+
+    log_probs: torch.Tensor  # (1, frames, labels)
+    ms_per_frame: float
+
+
+def _listen_for_letters(path: Path) -> _Emission:
+    """Run the aligner over the whole clip in one call, which routes/tracks.py bounds by length."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
     try:
         model = _load_alignment_model(device)
     except Exception as exc:
         raise AlignmentError("could not load alignment model") from exc
-
-    labels = _WAV2VEC2_BUNDLE.get_labels()
-    # Exclude the CTC blank ('-', index 0) and word-separator ('|', index 1) labels -- these are
-    # structural tokens the model uses internally, not alignable characters. Including them here
-    # meant any word containing a literal hyphen (e.g. "well-known") tokenized to include index 0,
-    # and torchaudio.functional.forced_align(..., blank=0) rejects any target tensor that contains
-    # the blank index outright. (WAV2VEC2_ASR_BASE_960H is a Wav2Vec2ASRBundle, which has no
-    # get_dict() helper to borrow this from -- that method exists only on Wav2Vec2FABundle/MMS_FA,
-    # and its version actually keeps the blank in, since MMS_FA's own alignment code strips it
-    # elsewhere. Don't "fix" this exclusion by pointing at that helper.)
-    dictionary = {c: i for i, c in enumerate(labels) if c not in ("-", "|")}
-
-    # Words that reduce to zero alignable characters (a bare numeral like "1979", the "♪" symbol
-    # Whisper sometimes emits for music passages, punctuation-only tokens, ...) are dropped from
-    # the alignment target rather than failing the whole request -- one unalignable word in an
-    # otherwise-good transcript shouldn't cost every other word its timing (same reasoning as
-    # transcribe_audio() treating "no speech found" as a legitimate degraded result rather than an
-    # error). Only if EVERY word is unalignable is there truly nothing to align.
-    tokens_per_word: list[list[int]] = []
-    alignable_words: list[str] = []
-    for word in words_text:
-        word_tokens = [dictionary[c] for c in word.upper() if c in dictionary]
-        if not word_tokens:
-            continue
-        tokens_per_word.append(word_tokens)
-        alignable_words.append(word)
-    if not tokens_per_word:
-        raise AlignmentError("transcript contains no alignable characters")
-    flat_tokens = [t for word_tokens in tokens_per_word for t in word_tokens]
-
     try:
         waveform, sample_rate = _load_waveform(path)
     except Exception as exc:
         raise AlignmentError("could not load audio") from exc
-    if waveform.shape[0] > 1:
-        waveform = waveform.mean(dim=0, keepdim=True)
+    waveform = waveform.mean(dim=0, keepdim=True)
     if sample_rate != _WAV2VEC2_BUNDLE.sample_rate:
         waveform = F.resample(waveform, sample_rate, _WAV2VEC2_BUNDLE.sample_rate)
 
     with torch.inference_mode():
         emission, _ = model(waveform.to(device))
-        emission = torch.log_softmax(emission, dim=-1)
+        log_probs = torch.log_softmax(emission, dim=-1)
+    duration_ms = waveform.shape[1] / _WAV2VEC2_BUNDLE.sample_rate * 1000
+    return _Emission(log_probs=log_probs, ms_per_frame=duration_ms / log_probs.shape[1])
 
-    targets = torch.tensor([flat_tokens], dtype=torch.int32, device=device)
+
+def _align(
+    emission: _Emission, texts: list[str], start_ms: float = 0, end_ms: float | None = None
+) -> dict[int, Word]:
+    """Find `texts` between two times. The result is keyed by position in `texts`, and leaves out
+    words without a letter the aligner knows, such as "1979"."""
+    first_frame = int(start_ms / emission.ms_per_frame)
+    last_frame = None if end_ms is None else int(end_ms / emission.ms_per_frame)
+    log_probs = emission.log_probs[:, first_frame:last_frame]
+
+    letters = {
+        position: known
+        for position, text in enumerate(texts)
+        if (known := [_LETTERS[c] for c in text.upper() if c in _LETTERS])
+    }
+    targets = [letter for known in letters.values() for letter in known]
+    if not targets:
+        return {}
     try:
-        aligned_tokens, alignment_scores = F.forced_align(emission, targets, blank=0)
+        path, scores = F.forced_align(
+            log_probs,
+            torch.tensor([targets], dtype=torch.int32, device=log_probs.device),
+            blank=0,
+        )
     except Exception as exc:
         # Deliberately not interpolating exc's message: torchaudio's own exception text can embed
         # the full target token tensor, which maps 1:1 back to the lyric text via the label list --
         # that would leak transcript content through this exception even though the message looks
         # content-free at a glance. See this class's docstring (CLAUDE.md: never log raw lyrics).
         raise AlignmentError("forced alignment failed") from exc
-    aligned_tokens, alignment_scores = aligned_tokens[0], alignment_scores[0].exp()
-
-    token_spans = F.merge_tokens(aligned_tokens, alignment_scores)
-    if len(token_spans) != len(flat_tokens):
+    token_spans = F.merge_tokens(path[0], scores[0].exp())
+    if len(token_spans) != len(targets):
         raise AlignmentError("alignment produced an unexpected number of token spans")
 
-    word_spans = _unflatten(token_spans, [len(wt) for wt in tokens_per_word])
+    def to_ms(frame: int) -> int:
+        return max(0, int((first_frame + frame) * emission.ms_per_frame) - _ALIGNER_DELAY_MS)
 
-    num_frames = emission.shape[1]
-    ratio = waveform.shape[1] / num_frames
+    word_spans = _unflatten(token_spans, [len(known) for known in letters.values()])
+    return {
+        position: Word(
+            idx=position,
+            text=texts[position],
+            start_ms=to_ms(spans[0].start),
+            end_ms=to_ms(spans[-1].end),
+            confidence=sum(span.score for span in spans) / len(spans),
+        )
+        for position, spans in zip(letters, word_spans, strict=True)
+    }
+
+
+def _in_order(words: list[Word]) -> list[Word]:
+    """Number the words, and make sure none starts before the one in front of it."""
+    ordered: list[Word] = []
+    for idx, word in enumerate(words):
+        start_ms = max(word.start_ms, ordered[-1].start_ms if ordered else 0)
+        ordered.append(
+            replace(word, idx=idx, start_ms=start_ms, end_ms=max(start_ms, word.end_ms))
+        )
+    return ordered
+
+
+def _is_visible(text: str) -> bool:
+    """False for the "♪" Whisper sometimes writes, and for stray punctuation."""
+    return any(character.isalnum() for character in text)
+
+
+def align_words(path: Path, text: str) -> list[Word]:
+    """Time `text` (assumed correct and complete) against the audio at `path`, using the
+    MIT-licensed English wav2vec2 ASR bundle. English only."""
+    texts = [word for word in text.split() if _is_visible(word)]
+    if not texts:
+        raise AlignmentError("cannot align empty text")
+    aligned = _align(_listen_for_letters(path), texts)
+    if not aligned:
+        raise AlignmentError("transcript contains no alignable characters")
 
     words: list[Word] = []
-    for idx, (word_text, spans) in enumerate(zip(alignable_words, word_spans, strict=True)):
-        start_sample = ratio * spans[0].start
-        end_sample = ratio * spans[-1].end
-        start_ms = int(start_sample / _WAV2VEC2_BUNDLE.sample_rate * 1000)
-        end_ms = int(end_sample / _WAV2VEC2_BUNDLE.sample_rate * 1000)
-        confidence = sum(s.score for s in spans) / len(spans)
+    for position, word_text in enumerate(texts):
+        if position in aligned:
+            words.append(aligned[position])
+            continue
+        # "1979" has no letters to listen for, so it goes between its neighbours.
+        following = [aligned[later] for later in aligned if later > position]
+        start_ms = words[-1].end_ms if words else 0
+        end_ms = following[0].start_ms if following else start_ms
         words.append(
-            Word(idx=idx, text=word_text, start_ms=start_ms, end_ms=end_ms, confidence=confidence)
+            Word(idx=position, text=word_text, start_ms=start_ms, end_ms=end_ms, confidence=0.0)
         )
+    return _in_order(words)
 
-    return words
+
+def align_phrases(path: Path, phrases: list[list[Word]]) -> list[Word]:
+    """Give Whisper's words tighter timings, one phrase at a time.
+
+    Aligning the whole song in one go lets a missing or invented line push its neighbours away:
+    5.8% of words ended up more than a second off, against 1.5% this way. Words the aligner can't
+    place keep Whisper's timing.
+    """
+    emission = _listen_for_letters(path)
+    words: list[Word] = []
+    for number, phrase in enumerate(phrases):
+        start_ms = phrase[0].start_ms - _PHRASE_MARGIN_MS
+        end_ms = phrase[-1].end_ms + _PHRASE_MARGIN_MS
+        if words:
+            start_ms = max(start_ms, words[-1].end_ms)
+        if number + 1 < len(phrases):
+            end_ms = min(end_ms, max(phrase[-1].end_ms, phrases[number + 1][0].start_ms))
+        try:
+            aligned = _align(emission, [word.text for word in phrase], max(0, start_ms), end_ms)
+        except AlignmentError:
+            aligned = {}
+        words += [
+            aligned.get(position, word)
+            for position, word in enumerate(phrase)
+            if _is_visible(word.text)
+        ]
+    return _in_order(words)
 
 
 def _unflatten[T](items: list[T], lengths: list[int]) -> list[list[T]]:
@@ -334,14 +412,11 @@ def run_transcription_and_alignment(
         path, model_size=model_size, initial_prompt=initial_prompt, language=language
     )
     if not transcript.words:
-        # No speech detected at all -- aligning empty text is meaningless (align_words() would
-        # just raise AlignmentError on it), and there is trivially nothing for wav2vec2 to have
-        # changed, so "whisper_native" is the right label here just as it is for the
-        # non-English/no-alignment-coverage case below.
+        # Nothing was sung, so there is nothing for wav2vec2 to have changed.
         words = transcript.words
         aligner = "whisper_native"
     elif transcript.language == ENGLISH_LANGUAGE_CODE:
-        words = align_words(path, transcript.text)
+        words = align_phrases(path, transcript.phrases)
         aligner = "wav2vec2"
     else:
         words = transcript.words

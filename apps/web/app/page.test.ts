@@ -3,15 +3,14 @@ import path from "node:path";
 import { expect, test } from "vitest";
 
 import { estimateTotalSeconds } from "@/lib/estimates";
-import { TIMED_RUN, WORD_TIMING } from "@/lib/measurements";
+import { LYRICS, TIMED_RUN } from "@/lib/measurements";
 
-test("the word timing on the home page is what the benchmark recorded", () => {
+test("the lyric numbers on the home page are what the benchmark recorded", () => {
   const benchmarks = readFileSync(path.join(process.cwd(), "../../docs/BENCHMARKS.md"), "utf8");
-  const { words, medianErrorMs, goalMs, withinGoalPercent } = WORD_TIMING;
+  const result = benchmarks.split("\n").find((line) => line.startsWith("after: "));
 
-  expect(benchmarks).toContain(
-    `en: n=${words} words, median error=${medianErrorMs}ms, within ${goalMs}ms=${withinGoalPercent}%`,
-  );
+  expect(result).toContain(`n=${LYRICS.words} words, errors=${LYRICS.errorPercent}%`);
+  expect(result).toContain(`median timing error=${LYRICS.timingErrorMs}ms`);
 });
 
 test("the timed run on the home page agrees with the estimates fitted to it", () => {

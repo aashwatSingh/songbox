@@ -117,6 +117,55 @@ produced zero scored words, so no cell above is `TODO: unmeasured`.
 This is measured against the `local` CPU backend, same caveat as M3's table: not representative of
 eventual Modal/RunPod production timing, which is `TODO: unmeasured` until M7.
 
+## Lyrics fix: hearing the whole song
+
+Measured on: 2026-12-22, on a 4-core cloud machine without a GPU, on the seven English JamendoLyrics
+songs from the table above (same songs, same 2,188 words). Whisper `medium`.
+
+What a listener gets, start to finish (`python scripts/eval_lyrics.py`):
+
+```
+before: n=2188 words, errors=23.4% (wrong=8.5%, missing=13.3%, invented=1.6%), median timing error=65ms, more than 1s off=5.4%
+after: n=2188 words, errors=18.4% (wrong=12.2%, missing=3.7%, invented=2.6%), median timing error=38ms, more than 1s off=1.0%
+```
+
+These two lines were scored from saved transcripts of the old and new code. Every one of the seven
+songs improved. The hardest one (rock) went from 78% errors to 60%, so some
+songs still come out badly.
+
+M4's own test, which times lyrics that are already known to be correct, on the same songs:
+
+```
+  en: n=2188 words, median error=40.4ms, within 50ms=58.5%
+```
+
+That meets the ±50ms goal M4 missed. The same machine gave 66.8ms and 37.8% before the change, close
+to the 68.2ms and 37.2% recorded in M4.
+
+What changed, and what each part did:
+
+| Change | Measured effect |
+|---|---|
+| Find the singing by loudness; use the speech detector only to spot instrumentals | On three songs, missing words 18.8% to 3.1%. On the rock song the speech detector had dropped 59% of the sung words, and Whisper then took it for Korean |
+| Ask again for loud stretches that came back without words | All errors 21.1% to 18.8%. Whisper had skipped a 30-second stretch of one song |
+| Align one phrase at a time, not the whole song at once | Words more than 1s off: 5.8% to 1.5% |
+| Move aligned words 50ms earlier | Median timing error 69ms to 40ms |
+| Keep words without letters, such as "1979" | They used to be deleted from the lyrics |
+
+The 50ms was chosen on these same seven songs. As a check, a correction worked out from six songs and
+tested on the seventh, for each song in turn, gave a median of 41.5ms.
+
+Tried and not used:
+
+- Repeating the title and artist for the whole song (`hotwords`): more errors (37.6% to 53.5% on two
+  songs).
+- Whisper `large-v3`: no better on two songs (37.4% against 37.6%), and slower.
+- Whisper `large-v3-turbo`: 19.8% errors against 21.1% for `medium` before the retry was added, and 2
+  to 4 times faster, but worse on the rock and pop songs. Worth another look if speed matters more.
+
+Not measured: speed on a GPU (Whisper now hears more of each song, so it can take longer), and any
+language other than English.
+
 ## M5: Pitch extraction (torchcrepe)
 
 Measured on: 2026-08-23, on this dev machine (CPU-only — same `torch 2.13.0+cpu` build as M3/M4's

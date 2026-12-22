@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Nav } from "@/components/Nav";
 import { formatElapsed } from "@/lib/estimates";
-import { TIMED_RUN, WORD_TIMING } from "@/lib/measurements";
+import { LYRICS, TIMED_RUN } from "@/lib/measurements";
 
 const REPO = "https://github.com/aashwatSingh/songbox";
 
@@ -86,23 +86,24 @@ export default function Home() {
         <section id="measured" className="page-section">
           <h2 className="rv mb-4">What was measured</h2>
           <p className="rv note mb-7">
-            Word timing was checked against JamendoLyrics, a public set of songs with every word
-            timed by hand. Speed comes from one run on one laptop. Neither says how good it sounds.
+            The lyrics were checked against {LYRICS.songs} English songs from JamendoLyrics, a public
+            set with every word written down and timed by hand. Speed comes from one run on one laptop, before the latest
+            changes to the lyrics. Neither says how good it sounds.
           </p>
           <dl className="panel facts rv">
             <div>
-              <dt>Typical error</dt>
+              <dt>Words</dt>
               <dd>
-                <span className="num">{WORD_TIMING.medianErrorMs} ms</span> per word. The goal was{" "}
-                <span className="num">{WORD_TIMING.goalMs} ms</span>, so this misses it.
+                <span className="num">{LYRICS.errorPercent}%</span> of{" "}
+                <span className="num">{LYRICS.words.toLocaleString("en-US")}</span> words were wrong,
+                missing or made up.
               </dd>
             </div>
             <div>
-              <dt>Within the goal</dt>
+              <dt>Timing</dt>
               <dd>
-                <span className="num">{WORD_TIMING.withinGoalPercent}%</span> of{" "}
-                <span className="num">{WORD_TIMING.words.toLocaleString("en-US")}</span> words, in{" "}
-                <span className="num">{WORD_TIMING.songs}</span> English songs.
+                A correct word is typically <span className="num">{LYRICS.timingErrorMs} ms</span>{" "}
+                early or late.
               </dd>
             </div>
             <div>
@@ -119,7 +120,7 @@ export default function Home() {
         <section id="limits" className="page-section">
           <h2 className="rv mb-5">What it doesn&rsquo;t do yet</h2>
           <ul className="limits">
-            <li className="rv">Some words light up a little early or late.</li>
+            <li className="rv">Lyrics have mistakes, and some songs come out much worse than others.</li>
             <li className="rv">
               Scoring hasn&rsquo;t been tested with a real microphone and speakers in a room.
             </li>

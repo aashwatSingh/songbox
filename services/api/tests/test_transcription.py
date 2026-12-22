@@ -7,7 +7,9 @@ from faster_whisper.audio import decode_audio
 
 from app.transcription import (
     AlignmentError,
+    Word,
     _unflatten,
+    align_phrases,
     align_words,
     run_transcription_and_alignment,
     transcribe_audio,
@@ -22,7 +24,7 @@ def test_faster_whisper_can_read_audio_with_the_installed_av(synthetic_wav: Path
 def test_transcribe_audio_returns_an_empty_transcript_when_no_speech_is_found(
     synthetic_wav: Path,
 ) -> None:
-    # A pure sine tone has no speech at all -- faster-whisper finds zero segments for it. That
+    # A pure sine tone has no voice in it at all. That
     # is a legitimate empty result (an instrumental-only track or a near-silent vocals stem after
     # separation are real, valid inputs too), not an error, so this must return a well-formed
     # empty Transcript rather than raising TranscriptionError.
@@ -90,20 +92,14 @@ def test_align_words_handles_a_hyphenated_word(synthetic_wav: Path) -> None:
         assert 0.0 <= word.confidence <= 1.0
 
 
-def test_align_words_drops_unalignable_words_instead_of_raising(synthetic_wav: Path) -> None:
-    # Regression test: a word that reduces to zero alignable characters after tokenization (a
-    # bare numeral like "1979", or the "♪" symbol Whisper sometimes emits for music passages)
-    # previously raised AlignmentError and lost every other word's alignment along with it. The
-    # alignable words in the same call must still come back with real timings, and the
-    # unalignable ones must be cleanly excluded rather than crashing the whole call.
-    words = align_words(synthetic_wav, "back in 1979")
+def test_align_words_keeps_numbers(synthetic_wav: Path) -> None:
+    """The aligner has no digits, so "1979" used to vanish from the lyrics."""
+    words = align_words(synthetic_wav, "back in 1979 again")
 
-    assert [w.text for w in words] == ["back", "in"]
-    assert [w.idx for w in words] == [0, 1]
-    for word in words:
-        assert word.start_ms >= 0
-        assert word.end_ms >= word.start_ms
-        assert 0.0 <= word.confidence <= 1.0
+    assert [w.text for w in words] == ["back", "in", "1979", "again"]
+    assert [w.idx for w in words] == [0, 1, 2, 3]
+    assert [w.start_ms for w in words] == sorted(w.start_ms for w in words)
+    assert words[2].end_ms <= max(words[2].start_ms, words[3].start_ms)
 
 
 def test_align_words_drops_a_music_note_symbol(synthetic_wav: Path) -> None:
@@ -116,3 +112,35 @@ def test_align_words_drops_a_music_note_symbol(synthetic_wav: Path) -> None:
 def test_align_words_raises_when_no_word_is_alignable(synthetic_wav: Path) -> None:
     with pytest.raises(AlignmentError):
         align_words(synthetic_wav, "1979 ♪ 42")
+
+
+def _heard(*words: tuple[str, int, int]) -> list[Word]:
+    return [
+        Word(idx=0, text=text, start_ms=start_ms, end_ms=end_ms, confidence=0.9)
+        for text, start_ms, end_ms in words
+    ]
+
+
+def test_align_phrases_keeps_each_phrase_near_where_whisper_heard_it(synthetic_wav: Path) -> None:
+    phrases = [
+        _heard(("hello", 200, 500), ("world", 500, 900)),
+        _heard(("♪", 1000, 1100)),
+        _heard(("again", 2000, 2300), ("1979", 2300, 2600)),
+    ]
+
+    words = align_phrases(synthetic_wav, phrases)
+
+    assert [w.text for w in words] == ["hello", "world", "again", "1979"]
+    assert [w.idx for w in words] == [0, 1, 2, 3]
+    assert [w.start_ms for w in words] == sorted(w.start_ms for w in words)
+    assert words[1].end_ms <= 1000
+    assert 1400 <= words[2].start_ms <= 2900
+
+
+def test_align_phrases_falls_back_to_whispers_timing(synthetic_wav: Path) -> None:
+    """Too many letters for the time available can't be aligned, and must not lose the song."""
+    crowded = _heard(("supercalifragilisticexpialidocious" * 4, 1000, 1010))
+
+    words = align_phrases(synthetic_wav, [_heard(("hello", 100, 400)), crowded])
+
+    assert words[1].start_ms == 1000
