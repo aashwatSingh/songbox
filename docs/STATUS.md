@@ -1281,7 +1281,7 @@ Two environment issues (not code bugs) were also hit and fixed permanently rathe
 per-task: a native Windows PostgreSQL 18 service was silently shadowing Docker's Postgres container on
 port 5432 for any `localhost` client (remapped the container to 5433); and this session's Bash tool had
 snapshotted its `PATH` before ffmpeg was installed mid-session, so Bash-driven subagents couldn't find
-it even though PowerShell could (fixed by placing the binaries in `C:\Users\aashw\bin`, already first on
+it even though PowerShell could (fixed by placing the binaries in `%USERPROFILE%\bin`, already first on
 Bash's `PATH`).
 
 Every fix above was independently verified — either by the task reviewer re-running the failing

@@ -11,7 +11,8 @@
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $apiDir = Join-Path $repoRoot "services\api"
-$python = "C:\Users\aashw\AppData\Local\Programs\Python\Python313\python.exe"
+$python = Join-Path $env:LOCALAPPDATA "Programs\Python\Python313\python.exe"
+if (-not (Test-Path $python)) { $python = "python" }
 
 $env:DATABASE_URL = "postgresql+psycopg://songbox:songbox@localhost:5433/songbox_demo"
 $env:APP_DATABASE_URL = "postgresql+psycopg://songbox_app:songbox_app@localhost:5433/songbox_demo"

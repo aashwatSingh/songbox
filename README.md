@@ -7,6 +7,10 @@ with pitch guide, key/tempo control, and live mic scoring.
 Built end to end — rights gate, GPU inference pipeline, real authentication, and a browser player —
 as a from-scratch full-stack project.
 
+![The SongBox player: the current word lit up in orange, with the singer's pitch and the playback controls below](.github/images/screenshot.jpg)
+
+The song in the picture is made-up test data.
+
 ## What it does
 
 1. **Upload** an audio file with a statement that you hold the rights. The website covers your own
@@ -139,3 +143,5 @@ docs/                design specs, implementation plans, ADRs, status log
 config/              GPU cost tracking
 scripts/             local dev/demo tooling
 ```
+
+Built with [Claude Code](https://claude.com/claude-code).

@@ -1093,7 +1093,7 @@ adding a link, not refactoring existing spacing.)
 
 This step replaces automated tests for this task (UI/glue code, per the working agreement).
 
-Ensure `C:\Users\aashw\Downloads\.claude\launch.json` has current entries for this checkout's actual
+Ensure `%USERPROFILE%\Downloads\.claude\launch.json` has current entries for this checkout's actual
 path (the M4b-era `songbox-api`/`songbox-web` entries point at a worktree that no longer exists —
 update their `--app-dir`/`--prefix` paths to `songbox/services/api` and `songbox/apps/web`
 respectively, since M6a runs directly on `master`, not a worktree).

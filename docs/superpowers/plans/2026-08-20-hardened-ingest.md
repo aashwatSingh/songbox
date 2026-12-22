@@ -34,7 +34,7 @@ arrays with `-protocol_whitelist file`), MinIO, pytest.
 - Postgres (port 5433), Redis, and MinIO must be up (`docker compose up -d` from the repo root) before
   running any test in this plan — Tasks 3 and 4 hit real MinIO; Task 4 also hits real Postgres. ffmpeg
   must be on PATH (already true on this machine, including from Bash-tool subagents — see
-  `C:\Users\aashw\bin`).
+  `%USERPROFILE%\bin`).
 - Duration cap: **720 seconds (12 minutes)**. Stream-count cap: **2**. Subprocess timeout: **30
   seconds** on each of the ffprobe and ffmpeg calls in `fingerprint.py`.
 
