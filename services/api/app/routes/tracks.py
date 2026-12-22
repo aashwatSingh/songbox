@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.acoustid.client import AcoustIDClient, HTTPAcoustIDClient
 from app.auth import Identity, get_identity
 from app.db import get_db, try_lock_track_pipeline
-from app.deletion import delete_track_content
+from app.deletion import purge_track
 from app.fingerprint import FingerprintError, fingerprint_audio
 from app.gate import resolve_lane_outcome, resolve_lyrics_display_allowed
 from app.gpu_backend import (
@@ -228,17 +228,12 @@ def delete_track(
     identity: Identity = Depends(get_identity),
     db: Session = Depends(get_db),
 ) -> Response:
-    # Self-service delete, distinct from admin takedown (app/routes/admin.py) -- this is the
-    # track's own owner removing their own content, not a compliance/moderation action, so
-    # there's no reason to keep a tombstone row the way takedown does. Reuses the same
-    # delete_track_content() helper takedown and retention purge already share (app/deletion.py).
+    # The owner removing their own upload, so unlike an admin takedown nothing is kept.
     track = db.get(Track, track_id)
     if track is None or track.tenant_id != identity.tenant_id:
         raise HTTPException(status_code=404, detail="track not found")
-    delete_track_content(db, track)
-    db.delete(track)
+    purge_track(db, track)
     db.commit()
-    db.flush()
     return Response(status_code=204)
 
 
@@ -399,18 +394,10 @@ def confirm_attestation(
     if declaration is None or declaration.lane != "A":
         raise HTTPException(status_code=409, detail="confirm-attestation is only valid for lane A")
 
-    # rights_declarations rows are immutable -- record the stronger, named-release attestation
-    # as an ADDITIONAL row, never mutate the original in place and never repoint
-    # track.rights_declaration_id at this new row. Both matter for the same reason: this is
-    # evidence for a future human reviewer, not a self-service unlock. M1 has no reviewer/admin
-    # role separation yet (the dev auth stub can't tell an uploader from a reviewer, or even
-    # confirm the caller IS the original uploader), and the uploader can already read the exact
-    # matched_release string off GET /review-queue and echo it straight back -- so no amount of
-    # string-matching the submitted release_name could ever be a real security boundary, and
-    # repointing the FK would let any same-tenant caller silently replace the attestation,
-    # uploader identity, and timestamp the reviewer actually sees. track.status is therefore
-    # left untouched here too; only a human calling POST /review-queue/{id}/resolve can clear
-    # a hold, and that endpoint still reads the ORIGINAL declaration via the untouched FK.
+    # Rights declarations are immutable, so this adds a row next to the original instead of changing
+    # it or repointing track.rights_declaration_id. It is evidence for a reviewer, not an unlock:
+    # the uploader can read the matched release from GET /review-queue and echo it back, so nothing
+    # they submit here can clear the hold. Only an admin can (/admin/review-queue/{id}/resolve).
     stronger = RightsDeclaration(
         id=uuid.uuid4(),
         tenant_id=identity.tenant_id,

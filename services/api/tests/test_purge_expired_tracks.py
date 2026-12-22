@@ -97,7 +97,7 @@ def test_purge_never_deletes_passed_tracks_regardless_of_age(
 
 
 def test_purge_deletes_supplementary_attestation_declaration_too(
-    tmp_path: Path, authed_client: AuthedClient
+    tmp_path: Path, authed_client: AuthedClient, admin_client: TestClient
 ) -> None:
     """Regression test for the bug the final review found: confirm-attestation's "stronger
     attestation" RightsDeclaration row links to its track via RightsDeclaration.track_id (not
@@ -131,8 +131,8 @@ def test_purge_deletes_supplementary_attestation_declaration_too(
         )
         assert confirm_response.status_code == 200
 
-        resolve_response = client.post(
-            f"/review-queue/{track_id}/resolve", json={"approve": False}
+        resolve_response = admin_client.post(
+            f"/admin/review-queue/{track_id}/resolve", json={"approve": False}
         )
         assert resolve_response.status_code == 200
         assert resolve_response.json()["status"] == "rejected"

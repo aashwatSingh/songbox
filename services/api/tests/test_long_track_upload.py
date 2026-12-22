@@ -10,10 +10,17 @@ from __future__ import annotations
 import base64
 import secrets
 import uuid
+from pathlib import Path
 
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
+from app.acoustid.client import FixtureAcoustIDClient
+from app.acoustid.fixtures import ERROR_RESULT
 from app.db import db_session_for_tenant
+from app.fingerprint import fingerprint_audio
+from app.main import app
+from app.routes.tracks import get_acoustid_client
 from tests.conftest import AuthedClient
 
 
@@ -118,41 +125,29 @@ def test_cors_allows_the_delete_the_frontend_actually_sends(authed_client: Authe
     assert "DELETE" in allowed
 
 
-def test_resolve_review_is_committed_before_it_responds(
-    synthetic_wav, authed_client: AuthedClient
+def test_resolve_review_is_visible_to_other_connections(
+    synthetic_wav: Path, authed_client: AuthedClient, admin_client: TestClient
 ) -> None:
-    """An approval must be visible to the NEXT request, not just to its own transaction.
-
-    get_db commits in FastAPI's yield-dependency teardown, which runs after the response is sent.
-    The review console reloads the queue the instant resolve returns, so without an explicit
-    commit that reload still saw the track as held and the approval looked like a no-op -- exactly
-    what happened when the review UI was first wired up.
-    """
-    from app.acoustid.client import FixtureAcoustIDClient
-    from app.main import app
-    from app.routes.tracks import get_acoustid_client
-
-    client = authed_client.client
-    # No fixture entry -> the stub reports no match, which for lane A means PASSED. Force the
-    # held path instead by making the lookup itself fail, the same way a missing API key does.
-    app.dependency_overrides[get_acoustid_client] = lambda: FixtureAcoustIDClient({})
+    """An approval must be committed, not just visible inside its own transaction."""
+    # A failed lookup holds the track, the same way a missing API key does.
+    failing_lookup = FixtureAcoustIDClient({fingerprint_audio(synthetic_wav).value: ERROR_RESULT})
+    app.dependency_overrides[get_acoustid_client] = lambda: failing_lookup
     try:
         with synthetic_wav.open("rb") as fh:
-            upload = client.post(
+            upload = authed_client.client.post(
                 "/tracks/upload",
                 data={"lane": "A", "attestation_text": "mine"},
                 files={"file": ("tone.wav", fh, "audio/wav")},
             )
     finally:
         app.dependency_overrides.pop(get_acoustid_client, None)
-    assert upload.status_code == 200
+    assert upload.json()["status"] == "pending_review"
     track_id = upload.json()["track_id"]
 
-    if upload.json()["status"] == "pending_review":
-        assert client.post(f"/review-queue/{track_id}/resolve", json={"approve": True}).ok
+    resolved = admin_client.post(f"/admin/review-queue/{track_id}/resolve", json={"approve": True})
+    assert resolved.status_code == 200
 
-    # Read through an independent connection: the request's own session would show its own
-    # uncommitted rows and prove nothing.
+    # An independent connection: the request's own session would show its own uncommitted rows.
     other = db_session_for_tenant(authed_client.tenant_id)
     try:
         status = other.execute(

@@ -1,55 +1,59 @@
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import FingerprintMatch, KaraokePackage, Stem, Track, Transcription
+from app.models import (
+    FingerprintMatch,
+    KaraokePackage,
+    RightsDeclaration,
+    Stem,
+    Track,
+    Transcription,
+)
 from app.storage import delete_track_file, get_minio_client
 
 
 def delete_track_content(session: Session, track: Track) -> None:
-    """Deletes every row and object-storage blob a track owns -- FingerprintMatch, Stem (+ each
-    stem's MinIO object), Transcription, KaraokePackage, and the original upload's MinIO object.
-    Does NOT delete the Track row itself or its RightsDeclaration -- callers decide that part,
-    since retention purge (hard delete) and takedown (tombstone) want different endings.
+    """Delete everything derived from a track, plus its audio files, but keep the Track row and its
+    rights declarations. Takedown uses this, because it leaves a tombstone behind."""
+    storage_keys = _delete_content_rows(session, track)
+    _delete_files(storage_keys)
 
-    Retention-purged tracks never had a Stem/Transcription/KaraokePackage row in the first place
-    (those pipeline stages only run after the rights gate passes) -- for them, these queries are
-    cheap no-ops, not dead code. Reusing one function for both cases is simpler than maintaining
-    two purpose-built deletion paths that would drift apart over time.
 
-    MinIO object deletion happens here, before the caller's transaction commits -- so if that
-    commit later fails, the DB rows roll back but the already-deleted storage objects do not come
-    back. This is the correct fail-safe direction for a deletion feature (content-gone is the
-    compliance goal), but it means storage and DB state can diverge on a failure; stated here
-    rather than left implicit.
+def purge_track(session: Session, track: Track) -> None:
+    """Delete a track completely: its content, its rights declarations and the Track row."""
+    storage_keys = _delete_content_rows(session, track)
+    original_declaration_id = track.rights_declaration_id
+
+    # The foreign keys point both ways, so the order matters: declarations that point at the track,
+    # then the track, then the original declaration the track points at.
+    session.execute(delete(RightsDeclaration).where(RightsDeclaration.track_id == track.id))
+    session.delete(track)
+    session.flush()
+    session.execute(
+        delete(RightsDeclaration).where(RightsDeclaration.id == original_declaration_id)
+    )
+
+    _delete_files(storage_keys)
+
+
+def _delete_content_rows(session: Session, track: Track) -> list[str]:
+    """Delete the rows derived from a track and return the storage keys of its files.
+
+    Callers delete the files last. That can't be rolled back, so a database error has to surface
+    while the audio still exists.
     """
+    stem_keys = select(Stem.storage_key).where(Stem.track_id == track.id)
+    storage_keys = [track.storage_key, *session.execute(stem_keys).scalars()]
+    session.execute(delete(Stem).where(Stem.track_id == track.id))
+    session.execute(delete(FingerprintMatch).where(FingerprintMatch.track_id == track.id))
+    session.execute(delete(Transcription).where(Transcription.track_id == track.id))
+    session.execute(delete(KaraokePackage).where(KaraokePackage.track_id == track.id))
+    return storage_keys
+
+
+def _delete_files(storage_keys: list[str]) -> None:
     minio_client = get_minio_client()
-
-    stems = session.execute(select(Stem).where(Stem.track_id == track.id)).scalars().all()
-    for stem in stems:
-        delete_track_file(minio_client, stem.storage_key)
-        session.delete(stem)
-
-    for match in (
-        session.execute(select(FingerprintMatch).where(FingerprintMatch.track_id == track.id))
-        .scalars()
-        .all()
-    ):
-        session.delete(match)
-
-    for transcription in (
-        session.execute(select(Transcription).where(Transcription.track_id == track.id))
-        .scalars()
-        .all()
-    ):
-        session.delete(transcription)
-
-    for package in (
-        session.execute(select(KaraokePackage).where(KaraokePackage.track_id == track.id))
-        .scalars()
-        .all()
-    ):
-        session.delete(package)
-
-    delete_track_file(minio_client, track.storage_key)
+    for storage_key in storage_keys:
+        delete_track_file(minio_client, storage_key)

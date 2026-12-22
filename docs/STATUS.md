@@ -1,6 +1,21 @@
 # Status
 
-Last updated: 2026-09-03.
+Last updated: 2026-12-22.
+
+## Done — audit fixes
+
+- **Only an admin can clear a held track.** Each user is the only member of their tenant, so the old
+  `POST /review-queue/{id}/resolve` let every uploader approve themselves. It is now
+  `POST /admin/review-queue/{id}/resolve`, behind `X-Admin-Key`. The website's review page is
+  read-only, and the upload form now shows the rights statement it files for the user.
+- **Deleting a track removes all of it, or nothing.** After confirm-attestation, a delete used to fail
+  on a foreign key after erasing the audio. Rows now go first and files last, and the rights
+  declarations are deleted too. The retention purge shares the same code.
+- **The Modal image contains the default Whisper model.** The default moved to `medium` but the image
+  still held `base`, and `run_transcribe` has no network access. The image has to be redeployed
+  (`modal deploy services/api/app/modal_app.py`), and that has not been done or tested yet.
+- **Setup works again.** MinIO stopped publishing images, so Compose and CI use a build from the
+  Coolify team, pinned by digest. Python versions are pinned in `services/api/constraints.txt`.
 
 ## Done — M8 complete
 

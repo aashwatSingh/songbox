@@ -87,6 +87,9 @@ function formatDuration(seconds: number | null): string | null {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// Stored with every upload as the uploader's rights statement, so the form has to show it.
+const UPLOAD_ATTESTATION = "I made this recording";
+
 export default function TracksPage() {
   const router = useRouter();
   const { user, loading: authLoading, refresh } = useAuth();
@@ -231,7 +234,7 @@ export default function TracksPage() {
         try {
           const result = await uploadTrack(
             file,
-            "I made this recording",
+            UPLOAD_ATTESTATION,
             titleForFile(file, i, files.length),
             uploadArtist
           );
@@ -637,6 +640,9 @@ export default function TracksPage() {
               </button>
             </div>
             {uploadError && <p className="text-red-400 text-sm">{uploadError}</p>}
+            <p className="text-xs text-muted">
+              Uploading records this statement from you: &ldquo;{UPLOAD_ATTESTATION}&rdquo;
+            </p>
             <button
               type="submit"
               disabled={uploadFiles.length === 0 || uploading}

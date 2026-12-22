@@ -9,10 +9,10 @@ as a from-scratch full-stack project.
 
 ## What it does
 
-1. **Upload** an audio file under one of three rights lanes (creator-owned, licensed, or
-   public-domain/Creative Commons) with an attestation.
-2. **Rights gate**: Chromaprint fingerprinting + AcoustID lookup decide automatically whether the
-   track passes or needs manual review — nothing reaches a GPU without a pass.
+1. **Upload** an audio file with a statement that you hold the rights. The website covers your own
+   recordings; the API also accepts public-domain and Creative Commons audio.
+2. **Rights gate**: Chromaprint fingerprinting + AcoustID lookup pass the track or hold it for
+   review. Only an admin can approve a held track, and nothing reaches a GPU without a pass.
 3. **Source separation** (Demucs) splits the track into vocals/drums/bass/other stems.
 4. **Transcription + forced alignment** (Whisper on the isolated vocal stem, wav2vec2 alignment)
    produces word-level timestamps.
@@ -70,21 +70,23 @@ All 8 planned milestones (M0–M8) are complete: rights gate, hardened ingest, s
 transcription + alignment, pitch + structure extraction, the full player (mixer, transposition,
 live mic scoring), retention/takedown, and real authentication.
 
-**192 backend tests** (190 run by default; 2 more require an explicit opt-in since they make real,
-billable calls to the live Modal deployment to verify the no-egress sandbox against real
-infrastructure, not just local reasoning). `ruff` and `mypy --strict` clean throughout.
+**241 backend tests** and 30 frontend tests. Two of the backend tests are skipped
+unless you opt in, because they make real, billable calls to Modal to check that its network block
+works. `ruff` and `mypy --strict` are clean.
 
 Full build history — every milestone's design spec, implementation plan, and status — lives in
 [`docs/`](docs), including two full reviews that each found and fixed security issues.
 
 **Known, honestly-tracked gaps** (see [`docs/STATUS.md`](docs/STATUS.md) for the full list):
-alignment accuracy is measured at 68.2ms median, missing the ±50ms target; live mic-bleed survival
+licensed music has a place in the schema, but there is no way to add a license yet; alignment
+accuracy is measured at 68.2ms median, missing the ±50ms target; live mic-bleed survival
 has never been tested against a real microphone/speaker setup; no production hosting is configured
 yet (this runs locally via Docker Compose).
 
 ## Running it locally
 
-Requires Docker, Python 3.12+, and Node 18+.
+Requires Docker, Python 3.12, Node 22, and an ffmpeg build that includes chromaprint
+(`ffmpeg -muxers` should list it).
 
 ```bash
 # 1. Start Postgres, Redis, and MinIO
@@ -92,11 +94,12 @@ docker compose up -d
 
 # 2. Apply database migrations
 cd services/api
-pip install -e ".[dev]"
+pip install -e ".[dev]" -c constraints.txt
 python -m alembic upgrade head
 
-# 3. Start the API
-python -m uvicorn app.main:app --port 8000
+# 3. Add your settings, then start the API
+cp .env.example .env
+python -m uvicorn app.main:app --port 8000 --env-file .env
 
 # 4. In a second terminal, start the frontend
 cd apps/web
@@ -104,7 +107,27 @@ npm install
 npm run dev
 ```
 
-Then visit `http://localhost:3000`, sign up, and upload a track.
+Then visit `http://localhost:3000`, sign up, and upload a track. The first track downloads the AI
+models, so it takes longer.
+
+Every upload is held for review until `.env` has one of these:
+
+- `ACOUSTID_API_KEY`, a free key that lets the gate check fingerprints.
+- `SONGBOX_PERSONAL_MODE=1`, which turns the gate's holds off. Only for a computer that nobody else
+  uses.
+
+### Reviewing held uploads
+
+Set `ADMIN_API_KEY` in `.env`, then list the held tracks and approve or reject one:
+
+```bash
+curl -H "X-Admin-Key: $ADMIN_API_KEY" http://localhost:8000/admin/review-queue
+```
+
+```bash
+curl -X POST -H "X-Admin-Key: $ADMIN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"approve": true}' http://localhost:8000/admin/review-queue/$TRACK_ID/resolve
+```
 
 ## Project layout
 

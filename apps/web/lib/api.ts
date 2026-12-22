@@ -89,7 +89,7 @@ export interface TrackSummary {
 
 // A track the rights gate held rather than passed. Held is a normal, expected state -- a
 // fingerprint matched a commercial release, or the AcoustID lookup could not run at all -- and
-// only a human resolving it here can move the track to "passed" or "rejected".
+// only an admin can move the track to "passed" or "rejected" (see routes/admin.py).
 export interface ReviewQueueItem {
   track_id: string;
   status: string;
@@ -106,16 +106,6 @@ export interface ReviewQueueItem {
 
 export function listReviewQueue(): Promise<ReviewQueueItem[]> {
   return apiFetch<ReviewQueueItem[]>("/review-queue");
-}
-
-export function resolveReview(
-  trackId: string,
-  approve: boolean,
-): Promise<{ track_id: string; status: string }> {
-  return apiFetch(`/review-queue/${trackId}/resolve`, {
-    method: "POST",
-    body: JSON.stringify({ approve }),
-  });
 }
 
 export interface WordInfo {

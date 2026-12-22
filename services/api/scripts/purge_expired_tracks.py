@@ -26,7 +26,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.deletion import delete_track_content
+from app.deletion import purge_track
 from app.models import RightsDeclaration, Track
 
 RETENTION_WINDOW_DAYS = 30
@@ -39,46 +39,16 @@ def purge_expired_tracks() -> int:
     purged = 0
     try:
         stmt = (
-            select(Track, RightsDeclaration)
+            select(Track)
             .join(RightsDeclaration, RightsDeclaration.id == Track.rights_declaration_id)
             .where(
                 Track.status.in_(("pending_review", "rejected")),
                 RightsDeclaration.created_at < cutoff,
             )
         )
-        rows = session.execute(stmt).all()
-        for track, declaration in rows:
-            delete_track_content(session, track)
-
-            # Supplementary declarations (e.g. confirm-attestation's "stronger attestation" row)
-            # link back to the track via RightsDeclaration.track_id, not via
-            # Track.rights_declaration_id -- the FK points the OPPOSITE direction from the
-            # original declaration, so these must be deleted before the Track row itself, not
-            # after.
-            supplementary = (
-                session.execute(
-                    select(RightsDeclaration).where(RightsDeclaration.track_id == track.id)
-                )
-                .scalars()
-                .all()
-            )
-            for supp in supplementary:
-                session.delete(supp)
-            session.flush()
-
-            # Without relationship() configured between these models, SQLAlchemy's flush does
-            # not otherwise order DELETEs by FK -- the track row must be gone before the
-            # original declaration it points to can be deleted (Track -> RightsDeclaration, the
-            # opposite FK direction from the supplementary declarations above). Two separate
-            # flushes are required here, not one: queuing both deletes and flushing once lets the
-            # unit of work pick its own order (observed: alphabetically by table name, deleting
-            # rights_declarations before tracks), which violates the FK the same way skipping the
-            # flush entirely would.
-            session.delete(track)
-            session.flush()
-            session.delete(declaration)
-            session.flush()
-
+        tracks = session.execute(stmt).scalars().all()
+        for track in tracks:
+            purge_track(session, track)
             purged += 1
         session.commit()
         return purged

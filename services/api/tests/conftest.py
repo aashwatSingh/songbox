@@ -102,3 +102,10 @@ def sign_up(client: TestClient, *, email: str | None = None) -> AuthedClient:
 @pytest.fixture
 def authed_client() -> AuthedClient:
     return sign_up(TestClient(app))
+
+
+@pytest.fixture
+def admin_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """A client holding the admin key and no user session."""
+    monkeypatch.setenv("ADMIN_API_KEY", "test-admin-key-for-pytest-only")
+    return TestClient(app, headers={"X-Admin-Key": "test-admin-key-for-pytest-only"})

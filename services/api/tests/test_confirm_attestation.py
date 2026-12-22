@@ -3,6 +3,8 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 from app.acoustid.client import FixtureAcoustIDClient
 from app.acoustid.fixtures import KNOWN_MATCH_RESULT
 from app.db import SessionLocal
@@ -116,12 +118,10 @@ def test_confirm_attestation_with_trivial_one_character_release_name_still_does_
     assert track_id in ids
 
 
-def test_confirm_attestation_then_human_resolve_actually_clears_the_hold(
-    tmp_path: Path, authed_client: AuthedClient
+def test_confirm_attestation_then_admin_resolve_clears_the_hold(
+    tmp_path: Path, authed_client: AuthedClient, admin_client: TestClient
 ) -> None:
-    """The only real path off a Lane A hold: a human calling /review-queue/{id}/resolve.
-    Confirm-attestation plus a subsequent resolve should end with the track passed.
-    """
+    """The only way off a Lane A hold is an admin resolving it."""
     client = authed_client.client
     tone = _make_tone(tmp_path, frequency=740)
     known_fp = fingerprint_audio(tone)
@@ -143,8 +143,8 @@ def test_confirm_attestation_then_human_resolve_actually_clears_the_hold(
         )
         assert confirm_response.status_code == 200
 
-        resolve_response = client.post(
-            f"/review-queue/{track_id}/resolve", json={"approve": True}
+        resolve_response = admin_client.post(
+            f"/admin/review-queue/{track_id}/resolve", json={"approve": True}
         )
     finally:
         app.dependency_overrides.pop(get_acoustid_client, None)
