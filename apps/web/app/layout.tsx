@@ -28,8 +28,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${newsreader.variable} ${plexMono.variable}`}>
-      <body>
+    // Browser extensions add their own attributes to these two tags before React starts, which
+    // React would otherwise report as an error. This covers the tags only, not what is inside.
+    <html
+      lang="en"
+      className={`${newsreader.variable} ${plexMono.variable}`}
+      suppressHydrationWarning
+    >
+      <body suppressHydrationWarning>
         <Water />
         <a className="skip" href="#main">
           Skip to content
