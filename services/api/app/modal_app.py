@@ -34,6 +34,11 @@ import modal
 if TYPE_CHECKING:
     from app.transcription import TranscriptionResult, Word
 
+# Must equal transcription.py's DEFAULT_WHISPER_MODEL_SIZE. It can't be imported from there, because
+# the image is built before the app's own code is added to it. tests/test_modal_image.py checks it.
+PREWARMED_WHISPER_MODEL = "medium"
+
+
 def _prewarm_model_weights() -> None:
     """Runs at IMAGE BUILD time (real network access, per Image.run_function's real semantics --
     verified against the installed modal==1.5.5 package), not at request time. Real end-to-end
@@ -45,30 +50,17 @@ def _prewarm_model_weights() -> None:
     files directly inside the pip package (confirmed by inspecting the installed package's
     torchcrepe/assets/ directory), so pip_install already covers it.
 
-    This warms exactly the DEFAULT model variant for each stage (htdemucs, faster-whisper "base"
-    -- matching DEFAULT_WHISPER_MODEL_SIZE in app/routes/tracks.py -- and the one wav2vec2
-    bundle), which is what this milestone's real validation run actually exercises. A real
-    production deployment should extend this to cover every ALLOWED_* variant
-    (ALLOWED_SEPARATION_MODELS, ALLOWED_WHISPER_MODEL_SIZES) too -- but the consequence of not
-    pre-warming a variant differs by stage, and both halves are worth stating precisely rather
-    than as one blanket claim:
-    - run_transcribe keeps block_network=True (see below), so a client requesting a
-      non-pre-warmed ALLOWED_WHISPER_MODEL_SIZES value hard-fails at runtime with no fallback --
-      there's no "slow path", just a network error.
-    - run_separate does NOT have block_network=True (see its own comment) -- a client requesting
-      "htdemucs_ft" (the one non-pre-warmed ALLOWED_SEPARATION_MODELS value) will currently
-      SUCCEED, just slowly, by downloading those weights live on every cold container. This is a
-      real, client-influenced network fetch (the destination is fixed and the value is one of two
-      allowlisted strings, so it's not attacker-directed egress, but "nothing the client can
-      influence" would be an overstatement -- see run_separate's own comment).
-    Tracked as follow-up, not done here to keep this validation pass's build time/cost
-    proportionate.
+    This warms only the default model of each stage: htdemucs, PREWARMED_WHISPER_MODEL and the one
+    wav2vec2 bundle. Asking for another allowed variant behaves differently per stage:
+    - run_transcribe has block_network=True, so any other Whisper size fails with a network error.
+    - run_separate can reach the network (see its own comment), so "htdemucs_ft" works, but
+      downloads its weights on every cold container.
     """
     from demucs.api import Separator
     from faster_whisper import WhisperModel
 
     Separator(model="htdemucs", device="cpu")
-    WhisperModel("base", device="cpu", compute_type="int8")
+    WhisperModel(PREWARMED_WHISPER_MODEL, device="cpu", compute_type="int8")
 
     import torchaudio
 
