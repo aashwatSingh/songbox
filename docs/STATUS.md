@@ -17,6 +17,11 @@ being changed, and every new regression test was seen to fail without its fix.
   removes every `sessions` row past its `expires_at` and prints a count. Like the track purge it has
   to be run by hand or by an outside scheduler, because this project has none, so nothing is deleted
   until someone sets that up. It is a separate script so a failure in one purge can't block the other.
+- **Every endpoint that writes now commits before it answers.** `POST /package` and `/realign`, listed
+  below as unverified, had already been given the fix. One endpoint had not:
+  `POST /admin/tracks/{id}/takedown` answered "taken down" with the audio already deleted and the
+  database row not yet committed. `tests/test_commit_before_response.py` checks all ten such endpoints
+  by removing the commit that runs after the response, and fails if a new one is added without a case.
 
 ## Done — lyrics fix (2026-12-22)
 
@@ -1438,10 +1443,11 @@ through a *separate* connection at response-build time -- the request's own sess
 own uncommitted rows and prove nothing -- and was verified to fail against the old implementation
 and pass against the new one. 194 passed, 2 skipped; ruff and mypy --strict clean.
 
-**Still open from the same session:** `GET /tracks/{id}/package` and `/realign` were not given the
-same treatment. Neither is chained from immediately by the frontend today, so neither is known to
-be affected -- but the underlying teardown-ordering behavior applies to every write endpoint, so
-this is `TODO: unverified` rather than "not a problem".
+**Left open at the time, closed since:** `POST /tracks/{id}/package` (written here as `GET`, which
+only reads) and `/realign` were not given the same treatment in that session. Both were fixed later
+without this entry being updated. The underlying teardown-ordering behavior applies to every write
+endpoint, and checking all of them on 2026-12-24 found one more, the admin takedown -- see the top of
+this file.
 
 ## Done — post-M8: auto-processing pipeline, responsiveness fixes, honest empty-lyrics path
 

@@ -59,14 +59,18 @@ def takedown_track(
     track.status = "taken_down"
     track.takedown_reason = body.reason
     track.takedown_at = datetime.now(UTC)
-    db.flush()
 
-    return TakedownResponse(
+    # Commit before responding, for the same reason as resolve_review() below. It matters more
+    # here: the audio is already gone, so a commit that failed after the response would leave the
+    # caller believing in a takedown the database never recorded.
+    response = TakedownResponse(
         track_id=track.id,
         status=track.status,
         takedown_reason=track.takedown_reason,
         takedown_at=track.takedown_at,
     )
+    db.commit()
+    return response
 
 
 class ResolveReviewRequest(BaseModel):
