@@ -72,6 +72,9 @@ class Track(Base):
     takedown_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     takedown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     bookmarked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The language someone chose for this track, as an ISO code. Null means auto-detect. Not the
+    # same thing as Transcription.language, which is what Whisper used, chosen or guessed.
+    pinned_language: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class FingerprintMatch(Base):

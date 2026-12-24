@@ -19,6 +19,11 @@ SESSION_TTL = timedelta(days=30)
 
 _password_hasher = PasswordHasher()
 
+# What login checks a password against when the email has no account, so that both kinds of failure
+# cost the same argon2 work. Hashed from a random value that is thrown away, and by the same hasher
+# as real passwords, so its cost parameters always match theirs.
+NO_ACCOUNT_PASSWORD_HASH = _password_hasher.hash(secrets.token_urlsafe(32))
+
 
 @dataclass(frozen=True)
 class Identity:

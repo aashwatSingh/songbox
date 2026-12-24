@@ -1,6 +1,33 @@
 # Status
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-24.
+
+## Done — closing tracked gaps (2026-12-24)
+
+Each of these was written down earlier in this file as open. All were checked against the code before
+being changed, and every new regression test was seen to fail without its fix.
+
+- **`login()` no longer reveals which emails have accounts by how fast it answers.** An unknown email
+  now costs one argon2 verification too, against a throwaway hash with the same cost parameters.
+  Measured locally over 120 alternating failed logins of each kind: unknown email 11.9ms before and
+  154.7ms after, wrong password 157.1ms (medians). The test counts argon2 calls, not time.
+  `POST /auth/signup`'s `409` still tells a caller that an email is registered. That is the accepted
+  trade-off recorded in `docs/adr/0002-authentication-model.md`, and it has not changed.
+- **Expired sessions can now be deleted.** `cd services/api && python -m scripts.purge_expired_sessions`
+  removes every `sessions` row past its `expires_at` and prints a count. Like the track purge it has
+  to be run by hand or by an outside scheduler, because this project has none, so nothing is deleted
+  until someone sets that up. It is a separate script so a failure in one purge can't block the other.
+- **Every endpoint that writes now commits before it answers.** `POST /package` and `/realign`, listed
+  below as unverified, had already been given the fix. One endpoint had not:
+  `POST /admin/tracks/{id}/takedown` answered "taken down" with the audio already deleted and the
+  database row not yet committed. `tests/test_commit_before_response.py` checks all ten such endpoints
+  by removing the commit that runs after the response, and fails if a new one is added without a case.
+- **A track remembers the language chosen for it.** The upload form's choice is now stored on the track
+  (`tracks.pinned_language`, migration 0012), so "Transcribe again", a retry, or a track an admin
+  approves later no longer goes back to auto-detect. Sending a language to `/transcribe` replaces the
+  stored one once Whisper accepts it, and an explicit `null` returns to auto-detect. Tracks uploaded
+  before this have nothing stored and still auto-detect, and the player has no way to set it yet. The
+  API needs `python -m alembic upgrade head` before it is restarted.
 
 ## Done — lyrics fix (2026-12-22)
 
@@ -130,13 +157,13 @@ found real issues no single per-task diff could see. Fixed before merge:
   rejection on failure), and the tracks-fetching effect is now gated on `user !== null` so an
   unauthenticated visit no longer fires a guaranteed-401 API call before the redirect to `/login`.
 
-**One real, honest gap remains, not fixed by this milestone -- documented, not glossed over:**
-- **A timing side-channel in `login()`.** `if user is None or not verify_password(...)` short-
+**One real, honest gap remained, not fixed by this milestone -- documented, not glossed over:**
+- **(Closed 2026-12-24, see the top of this file.) A timing side-channel in `login()`.** `if user is None or not verify_password(...)` short-
   circuits on `user is None`, so an unknown-email login never pays argon2's verification cost that a
   known-email-wrong-password login does. The response message is identical either way, but the
   code path to produce it is not -- a real, measurable timing difference between "no such account"
   and "wrong password," independent of the response body. Flagged during Task 3's review as
-  plan-mandated for final whole-branch triage; still open. Related and now named explicitly in the
+  plan-mandated for final whole-branch triage. Related and now named explicitly in the
   ADR for consistency: `POST /auth/signup`'s `409` duplicate-email response is an equally real
   email-enumeration oracle, accepted as a defensible UX trade-off.
 
@@ -148,8 +175,8 @@ dev-stub data (synthetic dev/test data with no real user behind it -- a clean sl
 no admin role folded into user accounts (`X-Admin-Key` and `require_admin_key()` remain untouched,
 a separate operator-only mechanism).
 
-**A real, tracked follow-up, not implemented in this milestone:** `sessions` rows are never deleted
-after their `expires_at` passes -- there is no purge/retention sweep for expired sessions, unlike
+**A real, tracked follow-up, not implemented in this milestone (closed 2026-12-24, see the top of
+this file):** `sessions` rows are never deleted after their `expires_at` passes -- there is no purge/retention sweep for expired sessions, unlike
 `tracks` (see `services/api/scripts/purge_expired_tracks.py` and
 `tests/test_purge_expired_tracks.py` for M7a's existing retention-purge pattern for a different
 table). This project's existing M7a retention/purge machinery would be the natural place to add an
@@ -1422,10 +1449,11 @@ through a *separate* connection at response-build time -- the request's own sess
 own uncommitted rows and prove nothing -- and was verified to fail against the old implementation
 and pass against the new one. 194 passed, 2 skipped; ruff and mypy --strict clean.
 
-**Still open from the same session:** `GET /tracks/{id}/package` and `/realign` were not given the
-same treatment. Neither is chained from immediately by the frontend today, so neither is known to
-be affected -- but the underlying teardown-ordering behavior applies to every write endpoint, so
-this is `TODO: unverified` rather than "not a problem".
+**Left open at the time, closed since:** `POST /tracks/{id}/package` (written here as `GET`, which
+only reads) and `/realign` were not given the same treatment in that session. Both were fixed later
+without this entry being updated. The underlying teardown-ordering behavior applies to every write
+endpoint, and checking all of them on 2026-12-24 found one more, the admin takedown -- see the top of
+this file.
 
 ## Done — post-M8: auto-processing pipeline, responsiveness fixes, honest empty-lyrics path
 
@@ -1600,8 +1628,8 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
 - The manual lyric-correction editor remains English-only (wav2vec2 has no multilingual model
   here) and says so in the UI. Non-English tracks transcribe and play; they just cannot be
   hand-corrected and re-aligned.
-- Language is chosen per upload and not stored on the track, so re-transcribing an existing track
-  later goes back to auto-detect.
+- (Closed 2026-12-24, see the top of this file.) Language is chosen per upload and not stored on the
+  track, so re-transcribing an existing track later goes back to auto-detect.
 
 ## In flight
 
@@ -1612,8 +1640,8 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
   follow-up work (`docs/PLAN.md` open question 5, commit `d3ff5ff`), not a merge blocker. Real
   authentication is no longer an open gap — M8 closed `docs/PLAN.md` open question 9, replacing the
   dev-header stub with real email+password auth (see M8's entry above and
-  `docs/adr/0002-authentication-model.md`); one narrower gap M8 itself surfaced (the `login()`
-  timing side-channel) remains genuinely open, tracked in that same entry -- the
+  `docs/adr/0002-authentication-model.md`). The one narrower gap M8 itself surfaced (the `login()`
+  timing side-channel) is closed too -- the
   `test_expired_session_returns_401` isolation bug M8's own review also found was fixed within the
   same milestone, not left pending. M6a closed the read-path
   sub-question of `docs/PLAN.md` open question 10 (the `GET /tracks/{id}/package` read endpoint,
@@ -1660,14 +1688,13 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
      a real processing overrun could glitch the music itself, not just corrupt a pitch reading —
      this has never been exercised against a genuine simultaneous mic-capture-plus-playback session
      in this sandboxed environment, only against playback alone or a denied-permission mic flow.
-2. Close `docs/PLAN.md` open question 5 (the ±50ms accuracy gap): try a larger wav2vec2 variant,
-   check whether the separated vocal stem's audio quality degrades alignment precision versus the
-   original mix, or investigate a systematic bias in the frame-to-millisecond conversion. Real work,
-   not a merge blocker.
+2. (Done 2026-12-22, see "lyrics fix" above.) Close `docs/PLAN.md` open question 5 (the ±50ms
+   accuracy gap). It was a systematic delay, and the median is now 40.4ms.
 3. Get a real `ACOUSTID_API_KEY` into the local dev environment. Without it every upload's
    fingerprint lookup fails and the gate holds the track at `pending_review`, so the upload-time
    auto-processing chain never fires locally and can only be exercised through the player page's
    recovery path (or by forcing `status='passed'` by hand in psql). This is currently the single
    biggest gap between "works locally" and "works for a real user", and it also means no one has
-   observed the real lane-A pass path end to end. Related: there is still no frontend UI for the
-   reviewer flow that would clear a `pending_review` hold, so a held track is a dead end in the app.
+   observed the real lane-A pass path end to end. Related: an admin can now clear a `pending_review`
+   hold, but only through the API (see "Reviewing held uploads" in the README). There is still no
+   frontend for it.

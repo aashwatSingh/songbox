@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import (
+    NO_ACCOUNT_PASSWORD_HASH,
     SESSION_COOKIE_NAME,
     SESSION_TTL,
     Identity,
@@ -103,7 +104,12 @@ def login(request: Request, body: LoginRequest, response: Response) -> AuthRespo
     finally:
         db.close()
 
-    if user is None or not verify_password(user.password_hash, body.password):
+    # Always verify, even with no account to verify against. Skipping argon2 for an unknown email
+    # made that 401 measurably faster than a wrong password's, which told a caller whether the
+    # email was registered however identical the two response bodies were.
+    password_hash = user.password_hash if user is not None else NO_ACCOUNT_PASSWORD_HASH
+    password_ok = verify_password(password_hash, body.password)
+    if user is None or not password_ok:
         raise HTTPException(status_code=401, detail=_GENERIC_LOGIN_FAILURE)
 
     raw_token = create_session(user)

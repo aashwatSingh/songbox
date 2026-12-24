@@ -210,7 +210,7 @@ milestone reaches them):
    identical response body), and a test-isolation bug in
    `tests/test_auth.py::test_expired_session_returns_401` (no cleanup of the session row it
    inserts, so it fails on a second consecutive full-suite run against the persistent test
-   database). Neither is fixed by this milestone.
+   database). Both have been fixed since.
 
 10. **New in M5. Read-path resolved in M6a** -- `docs/PLAN.md`'s original M5 entry called for
     "`karaoke.json` v1 emitted and schema-validated," but the approved M5 design spec

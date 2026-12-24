@@ -21,8 +21,9 @@ export type PipelineStage = "separating" | "transcribing" | "packaging";
  * Callers should re-fetch the track's current TrackSummary (via listTracks()) before each retry
  * attempt, rather than reusing a stale snapshot, so a partially-completed chain resumes correctly.
  *
- * `language` pins Whisper to a specific language for the transcribe stage; omit it for
- * auto-detection (the default). See transcribeTrack()'s comment for why pinning is worth offering.
+ * `language` pins Whisper to a specific language for the transcribe stage; omit it to use the one
+ * stored with the track, or auto-detection if there is none. See transcribeTrack()'s comment for why
+ * pinning is worth offering.
  */
 export async function runMissingPipelineStages(
   track: Pick<TrackSummary, "track_id" | "has_stems" | "has_transcription">,
