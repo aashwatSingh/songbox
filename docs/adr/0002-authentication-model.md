@@ -100,21 +100,24 @@ These were decided during brainstorming, not silently dropped:
 - Logout is now a real, effective control — `revoke_session()` deleting the `sessions` row
   genuinely revokes access on the next request, which the old header stub had no equivalent of
   (there was nothing to revoke; a client could always just resend the headers).
-- One known, real gap still ships with this milestone, deliberately documented rather than silently
-  fixed or hidden (see `docs/STATUS.md`'s M8 entry and `docs/DECISIONS_LOG.md` for the incident that
+- One known, real gap shipped with this milestone, deliberately documented rather than silently
+  fixed or hidden, and was closed on 2026-12-24 (see `docs/STATUS.md`'s M8 entry and `docs/DECISIONS_LOG.md` for the incident that
   found it):
-  - `login()`'s unknown-email branch and its wrong-password branch are not timing-equivalent.
-    `if user is None or not verify_password(...)` short-circuits on `user is None`, so an unknown
-    email never pays argon2's verification cost that a known email with a wrong password does. The
-    response body is identical either way (`_GENERIC_LOGIN_FAILURE`, generic `401`), but the timing
-    channel itself is not closed. Flagged during Task 3's review as plan-mandated for final
-    whole-branch triage; not fixed in this milestone. **Related, and worth naming for consistency:**
+  - `login()`'s unknown-email branch and its wrong-password branch were not timing-equivalent.
+    `if user is None or not verify_password(...)` short-circuited on `user is None`, so an unknown
+    email never paid argon2's verification cost that a known email with a wrong password did. The
+    response body was identical either way (`_GENERIC_LOGIN_FAILURE`, generic `401`), but the timing
+    told the two apart. **Now closed:** an unknown email is verified against
+    `NO_ACCOUNT_PASSWORD_HASH` (`app/auth.py`), the hash of a random discarded value made by the same
+    hasher as real passwords, so both branches do one verification of the same cost. If the hasher's
+    parameters are ever changed, hashes stored before the change will keep their old cost until they
+    are rehashed, and the difference would come back for those accounts. **Related, and worth naming for consistency:**
     `POST /auth/signup`'s `409 "an account with this email already exists"` response is an equally
     real (arguably more reliable, since it needs no timing measurement at all) email-enumeration
     oracle — a caller can determine whether an email is registered just from the status code. This
     is a defensible, near-universal UX trade-off (most products with a signup form behave this way),
     but the docs should be consistent about naming it rather than only naming the subtler
-    login-timing channel. Not fixed in this milestone, same as the timing channel.
+    login-timing channel. Not fixed, by choice.
   - `tests/test_auth.py::test_expired_session_returns_401`'s test-isolation bug (a hardcoded
     `"expired-token-fixture"` token colliding with `token_hash`'s UNIQUE constraint on a second
     consecutive full-suite run) — flagged in this section in an earlier draft — **was fixed** during

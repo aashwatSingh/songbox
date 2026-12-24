@@ -1,6 +1,18 @@
 # Status
 
-Last updated: 2026-12-22.
+Last updated: 2026-12-24.
+
+## Done — closing tracked gaps (2026-12-24)
+
+Each of these was written down earlier in this file as open. All were checked against the code before
+being changed, and every new regression test was seen to fail without its fix.
+
+- **`login()` no longer reveals which emails have accounts by how fast it answers.** An unknown email
+  now costs one argon2 verification too, against a throwaway hash with the same cost parameters.
+  Measured locally over 120 alternating failed logins of each kind: unknown email 11.9ms before and
+  154.7ms after, wrong password 157.1ms (medians). The test counts argon2 calls, not time.
+  `POST /auth/signup`'s `409` still tells a caller that an email is registered. That is the accepted
+  trade-off recorded in `docs/adr/0002-authentication-model.md`, and it has not changed.
 
 ## Done — lyrics fix (2026-12-22)
 
@@ -130,13 +142,13 @@ found real issues no single per-task diff could see. Fixed before merge:
   rejection on failure), and the tracks-fetching effect is now gated on `user !== null` so an
   unauthenticated visit no longer fires a guaranteed-401 API call before the redirect to `/login`.
 
-**One real, honest gap remains, not fixed by this milestone -- documented, not glossed over:**
-- **A timing side-channel in `login()`.** `if user is None or not verify_password(...)` short-
+**One real, honest gap remained, not fixed by this milestone -- documented, not glossed over:**
+- **(Closed 2026-12-24, see the top of this file.) A timing side-channel in `login()`.** `if user is None or not verify_password(...)` short-
   circuits on `user is None`, so an unknown-email login never pays argon2's verification cost that a
   known-email-wrong-password login does. The response message is identical either way, but the
   code path to produce it is not -- a real, measurable timing difference between "no such account"
   and "wrong password," independent of the response body. Flagged during Task 3's review as
-  plan-mandated for final whole-branch triage; still open. Related and now named explicitly in the
+  plan-mandated for final whole-branch triage. Related and now named explicitly in the
   ADR for consistency: `POST /auth/signup`'s `409` duplicate-email response is an equally real
   email-enumeration oracle, accepted as a defensible UX trade-off.
 
@@ -1612,8 +1624,8 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
   follow-up work (`docs/PLAN.md` open question 5, commit `d3ff5ff`), not a merge blocker. Real
   authentication is no longer an open gap — M8 closed `docs/PLAN.md` open question 9, replacing the
   dev-header stub with real email+password auth (see M8's entry above and
-  `docs/adr/0002-authentication-model.md`); one narrower gap M8 itself surfaced (the `login()`
-  timing side-channel) remains genuinely open, tracked in that same entry -- the
+  `docs/adr/0002-authentication-model.md`). The one narrower gap M8 itself surfaced (the `login()`
+  timing side-channel) is closed too -- the
   `test_expired_session_returns_401` isolation bug M8's own review also found was fixed within the
   same milestone, not left pending. M6a closed the read-path
   sub-question of `docs/PLAN.md` open question 10 (the `GET /tracks/{id}/package` read endpoint,

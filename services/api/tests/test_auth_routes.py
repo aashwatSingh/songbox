@@ -3,9 +3,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from argon2 import PasswordHasher, extract_parameters
 from fastapi.testclient import TestClient
 
-from app.auth import SESSION_COOKIE_NAME
+from app.auth import SESSION_COOKIE_NAME, hash_password
 from app.main import app
 
 client = TestClient(app)
@@ -88,6 +89,57 @@ def test_login_with_unknown_email_returns_401_with_the_same_message_as_wrong_pas
     assert wrong_password_response.status_code == 401
     assert unknown_email_response.status_code == 401
     assert wrong_password_response.json()["detail"] == unknown_email_response.json()["detail"]
+
+
+def test_login_does_the_same_argon2_work_whether_or_not_the_email_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An unknown email used to skip argon2 entirely, so a fast 401 meant "no such account".
+
+    Counts real argon2 verifications rather than timing them, because a wall-clock assertion would
+    be flaky. The spy sits on the library's own method, below everything in app/, so it can't be
+    satisfied by code that only looks like it hashes. The cost parameters are compared too: one
+    cheap verification would still answer faster than one real one.
+    """
+    real_email = _unique_email()
+    client.post("/auth/signup", json={"email": real_email, "password": "hunter22ab"})
+
+    verified_hashes: list[str] = []
+    real_verify = PasswordHasher.verify
+
+    def _spy(self: PasswordHasher, password_hash: str, password: str) -> bool:
+        verified_hashes.append(password_hash)
+        return real_verify(self, password_hash, password)
+
+    monkeypatch.setattr(PasswordHasher, "verify", _spy)
+
+    known = client.post("/auth/login", json={"email": real_email, "password": "wrong-password"})
+    known_hashes = list(verified_hashes)
+    verified_hashes.clear()
+    unknown = client.post(
+        "/auth/login", json={"email": _unique_email(), "password": "wrong-password"}
+    )
+    unknown_hashes = list(verified_hashes)
+
+    assert known.status_code == unknown.status_code == 401
+    assert len(known_hashes) == 1
+    assert len(unknown_hashes) == 1, "an unknown email must cost one argon2 verification too"
+    assert extract_parameters(unknown_hashes[0]) == extract_parameters(known_hashes[0])
+    assert extract_parameters(unknown_hashes[0]) == extract_parameters(hash_password("any"))
+
+
+def test_login_with_unknown_email_fails_even_if_the_password_check_passes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The unknown-email branch now runs a verification whose result must never sign anyone in.
+    monkeypatch.setattr("app.routes.auth.verify_password", lambda password_hash, password: True)
+
+    response = client.post(
+        "/auth/login", json={"email": _unique_email(), "password": "hunter22ab"}
+    )
+
+    assert response.status_code == 401
+    assert SESSION_COOKIE_NAME not in response.cookies
 
 
 def test_me_returns_the_signed_in_users_identity_and_email() -> None:
