@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { uploadTrack } from "@/lib/api";
+
 import TracksPage from "./page";
 
 // The page pulls in the real API client and auth context; both talk to a backend that does not
@@ -143,6 +145,33 @@ describe("the upload control", () => {
     });
 
     await waitFor(() => expect(submit.disabled).toBe(false));
+  });
+});
+
+describe("the language picker", () => {
+  test("sends the chosen language with the upload itself, not only with the transcription", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /upload track/i }));
+    fireEvent.change(fileInput(), {
+      target: { files: [new File(["audio"], "Song.wav", { type: "audio/wav" })] },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: /language/i }), {
+      target: { value: "hi" },
+    });
+
+    // The mocked upload comes back held, so nothing is transcribed now. Without this the choice
+    // would be lost before an administrator ever approves the track.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^upload$/i }));
+    });
+
+    expect(uploadTrack).toHaveBeenCalledWith(
+      expect.any(File),
+      expect.any(String),
+      "Song",
+      "",
+      "hi",
+    );
   });
 });
 

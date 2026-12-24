@@ -72,6 +72,9 @@ SEPARATION_TIMEOUT_SECONDS = 1800
 
 ALLOWED_WHISPER_MODEL_SIZES = ("tiny", "base", "small", "medium", "large-v3")
 
+# The width of tracks.pinned_language. Every code Whisper knows is two or three letters.
+MAX_LANGUAGE_CODE_LENGTH = 10
+
 # Whisper + wav2vec2 forced alignment is slower per second of audio than Demucs separation was
 # (see docs/BENCHMARKS.md's M4 section) but shares the same "one heavy model at a time on this
 # box" reasoning as SEPARATION_TIMEOUT_SECONDS above. Using the same 1800s bound until real
@@ -247,6 +250,7 @@ def upload_track(
     attestation_text: str = Form(...),
     title: str | None = Form(default=None),
     artist: str | None = Form(default=None),
+    language: str | None = Form(default=None, max_length=MAX_LANGUAGE_CODE_LENGTH),
     license_id: uuid.UUID | None = Form(default=None),
     pd_cc_source: str | None = Form(default=None),
     pd_cc_license: str | None = Form(default=None),
@@ -329,6 +333,7 @@ def upload_track(
         status=decision.outcome.value,
         storage_key=storage_key,
         bookmarked=False,
+        pinned_language=language or None,
     )
     db.add(track)
     db.flush()
@@ -557,13 +562,14 @@ class WordInfo(BaseModel):
 
 class TranscribeRequest(BaseModel):
     model_size: str = DEFAULT_WHISPER_MODEL_SIZE
-    # None = let Whisper auto-detect, which is the historical behavior and stays the default.
+    # Left out = use the track's own pinned_language, or auto-detect if it has none. Sent = use this
+    # and remember it on the track; an explicit null means auto-detect from now on.
     # Deliberately not validated against a hardcoded list of codes here: faster-whisper's own set
     # lives in a private symbol (tokenizer._LANGUAGE_CODES), and a hand-maintained copy would
     # eventually reject a language the model handles perfectly well. An unknown code raises inside
     # Whisper and already surfaces as a 422 with its message, which is the same outcome a local
     # check would produce, minus the drift.
-    language: str | None = None
+    language: str | None = Field(default=None, max_length=MAX_LANGUAGE_CODE_LENGTH)
 
 
 class TranscribeResponse(BaseModel):
@@ -609,7 +615,6 @@ def transcribe_track(
     db: Session = Depends(get_db),
 ) -> TranscribeResponse:
     model_size = body.model_size if body is not None else DEFAULT_WHISPER_MODEL_SIZE
-    language = body.language if body is not None else None
     if model_size not in ALLOWED_WHISPER_MODEL_SIZES:
         raise HTTPException(
             status_code=422,
@@ -656,6 +661,11 @@ def transcribe_track(
     # rendered as "I'm not late" without this). Either field can be None; join() skips falsy
     # parts on its own, and an empty prompt is simply no bias, not an error.
     initial_prompt = ", ".join(part for part in (track.title, track.artist) if part) or None
+
+    if body is not None and "language" in body.model_fields_set:
+        language = body.language
+    else:
+        language = track.pinned_language
 
     with track_job_cost(track.id, "transcribe"):
         try:
@@ -720,6 +730,8 @@ def transcribe_track(
         created_at=datetime.now(UTC),
     )
     db.add(transcription)
+    # Only once Whisper has accepted it: a code it rejects would otherwise break every retry.
+    track.pinned_language = language
     db.flush()
 
     # Same reason as /separate above: the frontend chains POST /package straight off this

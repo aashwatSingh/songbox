@@ -139,6 +139,7 @@ export async function uploadTrack(
   attestationText: string,
   title?: string,
   artist?: string,
+  language?: string,
 ): Promise<UploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -149,6 +150,9 @@ export async function uploadTrack(
   }
   if (artist) {
     formData.append("artist", artist);
+  }
+  if (language) {
+    formData.append("language", language);
   }
   // Raw fetch, not apiFetch() -- apiFetch() unconditionally sets Content-Type: application/json
   // whenever a body is present, which would break a multipart upload (the browser must set its
@@ -188,8 +192,9 @@ export function separateTrack(trackId: string): Promise<{ track_id: string; stem
   return apiFetch(`/tracks/${trackId}/separate`, { method: "POST" });
 }
 
-// `language` is an ISO code ("hi", "es", ...) that pins Whisper to that language; omit it (or pass
-// "") to keep auto-detection, which stays the default. Worth pinning when you know the language:
+// `language` is an ISO code ("hi", "es", ...) that pins Whisper to that language. Omit it (or pass
+// "") to use the one stored with the track at upload, or auto-detection if there is none, which
+// stays the default. Worth pinning when you know the language:
 // measured on this project, auto-detection is the part that fails, not decoding -- Hindi audio was
 // detected as Hungarian and Spanish as Latin, and both then decoded into garbage, while the same
 // audio with the language pinned transcribed correctly.

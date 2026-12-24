@@ -22,6 +22,12 @@ being changed, and every new regression test was seen to fail without its fix.
   `POST /admin/tracks/{id}/takedown` answered "taken down" with the audio already deleted and the
   database row not yet committed. `tests/test_commit_before_response.py` checks all ten such endpoints
   by removing the commit that runs after the response, and fails if a new one is added without a case.
+- **A track remembers the language chosen for it.** The upload form's choice is now stored on the track
+  (`tracks.pinned_language`, migration 0012), so "Transcribe again", a retry, or a track an admin
+  approves later no longer goes back to auto-detect. Sending a language to `/transcribe` replaces the
+  stored one once Whisper accepts it, and an explicit `null` returns to auto-detect. Tracks uploaded
+  before this have nothing stored and still auto-detect, and the player has no way to set it yet. The
+  API needs `python -m alembic upgrade head` before it is restarted.
 
 ## Done — lyrics fix (2026-12-22)
 
@@ -1622,8 +1628,8 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
 - The manual lyric-correction editor remains English-only (wav2vec2 has no multilingual model
   here) and says so in the UI. Non-English tracks transcribe and play; they just cannot be
   hand-corrected and re-aligned.
-- Language is chosen per upload and not stored on the track, so re-transcribing an existing track
-  later goes back to auto-detect.
+- (Closed 2026-12-24, see the top of this file.) Language is chosen per upload and not stored on the
+  track, so re-transcribing an existing track later goes back to auto-detect.
 
 ## In flight
 

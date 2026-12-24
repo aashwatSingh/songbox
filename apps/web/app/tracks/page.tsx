@@ -215,7 +215,8 @@ export default function TracksPage() {
             file,
             UPLOAD_ATTESTATION,
             titleForFile(file, i, files.length),
-            uploadArtist
+            uploadArtist,
+            language
           );
           // Only a "passed" upload has real content to process -- one held for manual review
           // has nothing for separate/transcribe/package to work with yet.
