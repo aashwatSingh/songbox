@@ -13,6 +13,10 @@ being changed, and every new regression test was seen to fail without its fix.
   154.7ms after, wrong password 157.1ms (medians). The test counts argon2 calls, not time.
   `POST /auth/signup`'s `409` still tells a caller that an email is registered. That is the accepted
   trade-off recorded in `docs/adr/0002-authentication-model.md`, and it has not changed.
+- **Expired sessions can now be deleted.** `cd services/api && python -m scripts.purge_expired_sessions`
+  removes every `sessions` row past its `expires_at` and prints a count. Like the track purge it has
+  to be run by hand or by an outside scheduler, because this project has none, so nothing is deleted
+  until someone sets that up. It is a separate script so a failure in one purge can't block the other.
 
 ## Done — lyrics fix (2026-12-22)
 
@@ -160,8 +164,8 @@ dev-stub data (synthetic dev/test data with no real user behind it -- a clean sl
 no admin role folded into user accounts (`X-Admin-Key` and `require_admin_key()` remain untouched,
 a separate operator-only mechanism).
 
-**A real, tracked follow-up, not implemented in this milestone:** `sessions` rows are never deleted
-after their `expires_at` passes -- there is no purge/retention sweep for expired sessions, unlike
+**A real, tracked follow-up, not implemented in this milestone (closed 2026-12-24, see the top of
+this file):** `sessions` rows are never deleted after their `expires_at` passes -- there is no purge/retention sweep for expired sessions, unlike
 `tracks` (see `services/api/scripts/purge_expired_tracks.py` and
 `tests/test_purge_expired_tracks.py` for M7a's existing retention-purge pattern for a different
 table). This project's existing M7a retention/purge machinery would be the natural place to add an
