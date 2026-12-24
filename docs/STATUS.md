@@ -1688,14 +1688,13 @@ Same three transcriptions afterwards: **53.9s total, no network call.**
      a real processing overrun could glitch the music itself, not just corrupt a pitch reading —
      this has never been exercised against a genuine simultaneous mic-capture-plus-playback session
      in this sandboxed environment, only against playback alone or a denied-permission mic flow.
-2. Close `docs/PLAN.md` open question 5 (the ±50ms accuracy gap): try a larger wav2vec2 variant,
-   check whether the separated vocal stem's audio quality degrades alignment precision versus the
-   original mix, or investigate a systematic bias in the frame-to-millisecond conversion. Real work,
-   not a merge blocker.
+2. (Done 2026-12-22, see "lyrics fix" above.) Close `docs/PLAN.md` open question 5 (the ±50ms
+   accuracy gap). It was a systematic delay, and the median is now 40.4ms.
 3. Get a real `ACOUSTID_API_KEY` into the local dev environment. Without it every upload's
    fingerprint lookup fails and the gate holds the track at `pending_review`, so the upload-time
    auto-processing chain never fires locally and can only be exercised through the player page's
    recovery path (or by forcing `status='passed'` by hand in psql). This is currently the single
    biggest gap between "works locally" and "works for a real user", and it also means no one has
-   observed the real lane-A pass path end to end. Related: there is still no frontend UI for the
-   reviewer flow that would clear a `pending_review` hold, so a held track is a dead end in the app.
+   observed the real lane-A pass path end to end. Related: an admin can now clear a `pending_review`
+   hold, but only through the API (see "Reviewing held uploads" in the README). There is still no
+   frontend for it.

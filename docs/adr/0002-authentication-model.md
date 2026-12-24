@@ -133,15 +133,14 @@ These were decided during brainstorming, not silently dropped:
   fix at that point is either same-site hosting (a shared registrable domain, even via subdomains
   and a `Domain=` cookie attribute) or switching to `SameSite=None; Secure`. Not a problem today;
   worth knowing before the day a production deploy topology changes this.
-- **`is_production()`'s undocumented env var and fail-open default.** `SONGBOX_ENV` (checked by
-  `is_production()` in `app/auth.py`, gating whether the session cookie gets `Secure`) currently
-  appears only in `app/auth.py` and this ADR — not in any `.env.example`, `docker-compose.yml`, or
-  deployment doc. Its default (`"development"` when unset) is fail-open: an operator who deploys to
+- **`is_production()`'s fail-open default.** `SONGBOX_ENV` (checked by `is_production()` in
+  `app/auth.py`, gating whether the session cookie gets `Secure`) is described in
+  `services/api/.env.example`. Its default (`"development"` when unset) is fail-open: an operator who deploys to
   production without explicitly setting `SONGBOX_ENV=production` silently ships session cookies
   without `Secure`, allowing them to be sent over plain HTTP. This is a real, tracked gap, flagged
   during final whole-branch review — not fixed here. Changing the default to fail-closed is a
   behavior change with its own risk/testing burden and is out of scope for this documentation pass;
-  the honest fix for now is documenting the requirement, which this paragraph is that documentation.
+  the honest fix for now is documenting the requirement, here and in `.env.example`.
 - No email verification or password reset means a typo'd signup email or a forgotten password both
   currently have no in-product recovery path — the user is stuck creating a new account. Acceptable
   for this milestone's scope, but a real limitation a future milestone would need to address before

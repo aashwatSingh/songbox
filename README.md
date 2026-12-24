@@ -74,7 +74,7 @@ All 8 planned milestones (M0–M8) are complete: rights gate, hardened ingest, s
 transcription + alignment, pitch + structure extraction, the full player (mixer, transposition,
 live mic scoring), retention/takedown, and real authentication.
 
-**249 backend tests** and 32 frontend tests. Two of the backend tests are skipped
+**272 backend tests** and 35 frontend tests. Two of the backend tests are skipped
 unless you opt in, because they make real, billable calls to Modal to check that its network block
 works. `ruff` and `mypy --strict` are clean.
 
